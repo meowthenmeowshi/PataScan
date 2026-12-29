@@ -181,6 +181,15 @@ object TableReader {
 
     private const val INK = 176
 
+    // A point t along a line and p across it. Plain lambdas would turn each of the millions of numbers into an object.
+    private fun interface Ink {
+        fun at(t: Int, p: Int): Boolean
+    }
+
+    private fun interface Index {
+        fun of(t: Int, p: Int): Int
+    }
+
     /**
      * Looks for ruled lines on an even-lit grey page.
      *
@@ -218,7 +227,7 @@ object TableReader {
     }
 
     /** Lines that run along [t] (length [tn]) at a steady position p (0 until [pn]). */
-    private fun rules(tn: Int, pn: Int, bands: Int, minSpan: Int, ink: (Int, Int) -> Boolean): List<Rule> {
+    private fun rules(tn: Int, pn: Int, bands: Int, minSpan: Int, ink: Ink): List<Rule> {
         class Track(var last: Int, var pos: Float) {
             val at = ArrayList<Float>()
             val ps = ArrayList<Float>()
@@ -274,9 +283,9 @@ object TableReader {
         }
     }
 
-    private fun covered(t0: Int, t1: Int, p: Int, pn: Int, ink: (Int, Int) -> Boolean): Int {
+    private fun covered(t0: Int, t1: Int, p: Int, pn: Int, ink: Ink): Int {
         var n = 0
-        for (t in t0 until t1) if (ink(t, p) || (p + 1 < pn && ink(t, p + 1))) n++
+        for (t in t0 until t1) if (ink.at(t, p) || (p + 1 < pn && ink.at(t, p + 1))) n++
         return n
     }
 
@@ -292,7 +301,7 @@ object TableReader {
         for (l in grid.rows) wipe(px, l, w, h, max(w, h), paper) { t, p -> p * w + t }
     }
 
-    private fun wipe(px: IntArray, rule: Rule, tn: Int, pn: Int, longest: Int, paper: Int, index: (Int, Int) -> Int) {
+    private fun wipe(px: IntArray, rule: Rule, tn: Int, pn: Int, longest: Int, paper: Int, index: Index) {
         val r = max(3, longest / 560)
         fun near(t: Int): IntRange {
             val p = (rule.position(t.toFloat() / tn) * pn).toInt()
@@ -304,10 +313,10 @@ object TableReader {
         // Rules are measured in bands, so the last stretch of a line can lie beyond its known end.
         val reach = tn / 30
         val first = max(0, from - reach)
-        while (from > first && near(from - 1).any { px[index(from - 1, it)] and 255 < INK }) from--
+        while (from > first && near(from - 1).any { px[index.of(from - 1, it)] and 255 < INK }) from--
         val last = min(tn - 1, to + reach)
-        while (to < last && near(to + 1).any { px[index(to + 1, it)] and 255 < INK }) to++
-        for (t in from..to) for (p in near(t)) px[index(t, p)] = paper
+        while (to < last && near(to + 1).any { px[index.of(to + 1, it)] and 255 < INK }) to++
+        for (t in from..to) for (p in near(t)) px[index.of(t, p)] = paper
     }
 
     /** A cell of a ruled table, in page units 0..1. */

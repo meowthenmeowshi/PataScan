@@ -171,6 +171,22 @@ class ScreensTest {
         shot("page_clean")
     }
 
+    /** A tool that was started without a document asks for one, and shows it when the work is done. */
+    @Test
+    fun toolEndsOnItsDocument() {
+        theme = "tool"
+        tab("Tools")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Erase Marks"))
+        press("Erase Marks")
+        see("Choose a document")
+        tap("Tax receipt 2026")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Done") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        press("Done")
+        see("Add pages")
+        rule.onNode(hasText("Tax receipt 2026")).assertExists()
+        shot("result")
+    }
+
     /** Another app hands over pictures: they must end up on the review page, ready to be saved. */
     @Test
     fun shared() {

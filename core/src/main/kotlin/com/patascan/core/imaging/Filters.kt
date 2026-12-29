@@ -248,9 +248,8 @@ object Filters {
             }
         }
         val radius = max(1, min(w, h) / 800)
-        val a = average(rg, w, h, radius)
-        val c = average(bg, w, h, radius)
-        val d = average(dark, w, h, radius)
+        val spare = ShortArray(w * h)
+        for (one in arrayOf(rg, bg, dark)) average(one, spare, w, h, radius)
         // A stronger setting accepts paler ink.
         val need = (46 - 32 * strength.coerceIn(0f, 1f)).roundToInt()
         // Black print has little colour for its darkness; coloured ink has a lot.
@@ -258,10 +257,10 @@ object Filters {
         val mask = BooleanArray(w * h)
         rows(h) { y0, y1 ->
             for (i in y0 * w until y1 * w) {
-                val r = a[i].toInt()
-                val b = c[i].toInt()
+                val r = rg[i].toInt()
+                val b = bg[i].toInt()
                 val spread = max(0, max(r, b)) - min(0, min(r, b))
-                if (spread < need || spread * 100 < d[i] * purity) continue
+                if (spread < need || spread * 100 < dark[i] * purity) continue
                 mask[i] = when (ink) {
                     InkColor.ANY -> true
                     InkColor.BLUE -> b > 0 && b - r > need * 2 / 3
@@ -317,31 +316,29 @@ object Filters {
         return BooleanArray(mask.size) { mask[it] && near[it] }
     }
 
-    private fun average(src: ShortArray, w: Int, h: Int, r: Int): ShortArray {
-        val t = ShortArray(src.size)
-        val o = ShortArray(src.size)
+    /** Replaces every value by the average around it. */
+    private fun average(v: ShortArray, spare: ShortArray, w: Int, h: Int, r: Int) {
         val n = 2 * r + 1
         rows(h) { y0, y1 ->
             for (y in y0 until y1) {
                 var sum = 0
-                for (q in -r..r) sum += src[y * w + q.coerceIn(0, w - 1)]
+                for (q in -r..r) sum += v[y * w + q.coerceIn(0, w - 1)]
                 for (x in 0 until w) {
-                    t[y * w + x] = (sum / n).toShort()
-                    sum += src[y * w + min(w - 1, x + r + 1)] - src[y * w + max(0, x - r)]
+                    spare[y * w + x] = (sum / n).toShort()
+                    sum += v[y * w + min(w - 1, x + r + 1)] - v[y * w + max(0, x - r)]
                 }
             }
         }
         rows(w) { x0, x1 ->
             for (x in x0 until x1) {
                 var sum = 0
-                for (q in -r..r) sum += t[q.coerceIn(0, h - 1) * w + x]
+                for (q in -r..r) sum += spare[q.coerceIn(0, h - 1) * w + x]
                 for (y in 0 until h) {
-                    o[y * w + x] = (sum / n).toShort()
-                    sum += t[min(h - 1, y + r + 1) * w + x] - t[max(0, y - r) * w + x]
+                    v[y * w + x] = (sum / n).toShort()
+                    sum += spare[min(h - 1, y + r + 1) * w + x] - spare[max(0, y - r) * w + x]
                 }
             }
         }
-        return o
     }
 
     /** Grows a mask so the soft rim of each stroke is covered too. */
@@ -381,6 +378,44 @@ object Filters {
     }
 
     /**
+     * One of the ever coarser copies [fill] works with: colour, and how much of it is known. It stands
+     * outside of the function on purpose. Inside, the compiler takes the w and h of the picture for
+     * those of the copy, and every small copy would be as large as the page.
+     */
+    private class Level(val w: Int, val h: Int) {
+        val r = FloatArray(w * h)
+        val g = FloatArray(w * h)
+        val b = FloatArray(w * h)
+        val known = FloatArray(w * h)
+
+        fun put(i: Int, red: Float, green: Float, blue: Float, weight: Float) {
+            if (weight <= 0f) return
+            r[i] = red / weight
+            g[i] = green / weight
+            b[i] = blue / weight
+            known[i] = min(1f, weight)
+        }
+
+        /** The colour at a point of the next finer size, mixed from the four points around it. */
+        fun around(x: Int, y: Int, out: FloatArray) {
+            val cx = ((x - 0.5f) / 2f).coerceIn(0f, (w - 1).toFloat())
+            val cy = ((y - 0.5f) / 2f).coerceIn(0f, (h - 1).toFloat())
+            val ix = min(cx.toInt(), max(0, w - 2))
+            val iy = min(cy.toInt(), max(0, h - 2))
+            val fx = cx - ix
+            val fy = cy - iy
+            val a = iy * w + ix
+            val right = a + min(1, w - 1 - ix)
+            val below = a + w * min(1, h - 1 - iy)
+            val corner = below + right - a
+            fun mix(v: FloatArray) = (v[a] * (1 - fx) + v[right] * fx) * (1 - fy) + (v[below] * (1 - fx) + v[corner] * fx) * fy
+            out[0] = mix(r)
+            out[1] = mix(g)
+            out[2] = mix(b)
+        }
+    }
+
+    /**
      * Fills the masked area from its surroundings: averages what is known at ever coarser sizes,
      * then carries that back down. Smooth paper comes back smooth, gradients stay gradients. Letters
      * and lines that touch the area hardly count, so they are not smeared into it.
@@ -398,86 +433,81 @@ object Filters {
         }
         if (x1 < 0) return
         val pad = 24
-        x0 = max(0, x0 - pad)
-        y0 = max(0, y0 - pad)
-        x1 = min(w - 1, x1 + pad)
-        y1 = min(h - 1, y1 + pad)
-        val bw = x1 - x0 + 1
-        val bh = y1 - y0 + 1
+        val left = max(0, x0 - pad)
+        val top = max(0, y0 - pad)
+        val bw = min(w - 1, x1 + pad) - left + 1
+        val bh = min(h - 1, y1 + pad) - top + 1
+        val paper = commonLight(bw, bh) { x, y -> ((y + top) * w + x + left).let { if (mask[it]) -1 else light(px[it]) } }
 
-        class Level(val w: Int, val h: Int) {
-            val c = Array(3) { FloatArray(w * h) }
-            val k = FloatArray(w * h)
-        }
-
+        // The first copy has half the size. One in full size would take more memory than some phones have.
         val levels = ArrayList<Level>()
-        var cur = Level(bw, bh)
-        val paper = commonLight(bw, bh) { x, y -> ((y + y0) * w + x + x0).let { if (mask[it]) -1 else light(px[it]) } }
-        for (y in 0 until bh) for (x in 0 until bw) {
-            val s = (y + y0) * w + x + x0
-            if (mask[s]) continue
-            val i = y * bw + x
-            val p = px[s]
-            cur.c[0][i] = (p shr 16 and 255).toFloat()
-            cur.c[1][i] = (p shr 8 and 255).toFloat()
-            cur.c[2][i] = (p and 255).toFloat()
-            cur.k[i] = if (abs(light(p) - paper(x, y)) < 22) 1f else 0.0004f
-        }
-        levels += cur
-        while (cur.w > 1 || cur.h > 1) {
-            val n = Level((cur.w + 1) / 2, (cur.h + 1) / 2)
-            for (y in 0 until n.h) for (x in 0 until n.w) {
-                var kk = 0f
-                val sum = FloatArray(3)
-                for (dy in 0..1) for (dx in 0..1) {
-                    val sx = 2 * x + dx
-                    val sy = 2 * y + dy
-                    if (sx >= cur.w || sy >= cur.h) continue
-                    val i = sy * cur.w + sx
-                    val k = cur.k[i]
-                    kk += k
-                    for (q in 0..2) sum[q] += cur.c[q][i] * k
+        val half = Level((bw + 1) / 2, (bh + 1) / 2)
+        rows(half.h) { from, to ->
+            for (y in from until to) for (x in 0 until half.w) {
+                var r = 0f
+                var g = 0f
+                var b = 0f
+                var sum = 0f
+                for (sy in 2 * y..min(2 * y + 1, bh - 1)) for (sx in 2 * x..min(2 * x + 1, bw - 1)) {
+                    val s = (sy + top) * w + sx + left
+                    if (mask[s]) continue
+                    val p = px[s]
+                    val k = if (abs(light(p) - paper.at(sx, sy)) < 22) 1f else 0.0004f
+                    r += (p shr 16 and 255) * k
+                    g += (p shr 8 and 255) * k
+                    b += (p and 255) * k
+                    sum += k
                 }
-                if (kk > 0) {
-                    val i = y * n.w + x
-                    for (q in 0..2) n.c[q][i] = sum[q] / kk
-                    n.k[i] = min(1f, kk)
+                half.put(y * half.w + x, r, g, b, sum)
+            }
+        }
+        levels += half
+        while (levels.last().let { it.w > 1 || it.h > 1 }) {
+            val fine = levels.last()
+            val next = Level((fine.w + 1) / 2, (fine.h + 1) / 2)
+            rows(next.h) { from, to ->
+                for (y in from until to) for (x in 0 until next.w) {
+                    var r = 0f
+                    var g = 0f
+                    var b = 0f
+                    var sum = 0f
+                    for (sy in 2 * y..min(2 * y + 1, fine.h - 1)) for (sx in 2 * x..min(2 * x + 1, fine.w - 1)) {
+                        val i = sy * fine.w + sx
+                        val k = fine.known[i]
+                        r += fine.r[i] * k
+                        g += fine.g[i] * k
+                        b += fine.b[i] * k
+                        sum += k
+                    }
+                    next.put(y * next.w + x, r, g, b, sum)
                 }
             }
-            levels += n
-            cur = n
+            levels += next
         }
         for (l in levels.size - 2 downTo 0) {
             val fine = levels[l]
             val coarse = levels[l + 1]
-            for (y in 0 until fine.h) for (x in 0 until fine.w) {
-                val i = y * fine.w + x
-                val known = fine.k[i]
-                if (known >= 1f) continue
-                val cx = ((x - 0.5f) / 2f).coerceIn(0f, (coarse.w - 1).toFloat())
-                val cy = ((y - 0.5f) / 2f).coerceIn(0f, (coarse.h - 1).toFloat())
-                val ix = min(cx.toInt(), max(0, coarse.w - 2))
-                val iy = min(cy.toInt(), max(0, coarse.h - 2))
-                val fx = cx - ix
-                val fy = cy - iy
-                val jx = min(ix + 1, coarse.w - 1)
-                val jy = min(iy + 1, coarse.h - 1)
-                for (q in 0..2) {
-                    val s = coarse.c[q]
-                    val a = s[iy * coarse.w + ix] * (1 - fx) + s[iy * coarse.w + jx] * fx
-                    val b = s[jy * coarse.w + ix] * (1 - fx) + s[jy * coarse.w + jx] * fx
-                    fine.c[q][i] = fine.c[q][i] * known + (a * (1 - fy) + b * fy) * (1 - known)
+            rows(fine.h) { from, to ->
+                val c = FloatArray(3)
+                for (y in from until to) for (x in 0 until fine.w) {
+                    val i = y * fine.w + x
+                    val known = fine.known[i]
+                    if (known >= 1f) continue
+                    coarse.around(x, y, c)
+                    fine.r[i] = fine.r[i] * known + c[0] * (1 - known)
+                    fine.g[i] = fine.g[i] * known + c[1] * (1 - known)
+                    fine.b[i] = fine.b[i] * known + c[2] * (1 - known)
                 }
-                fine.k[i] = 1f
             }
         }
-        val f = levels[0]
-        for (y in 0 until bh) for (x in 0 until bw) {
-            val s = (y + y0) * w + x + x0
-            if (!mask[s]) continue
-            val i = y * bw + x
-            px[s] = OPAQUE or (clamp(f.c[0][i].roundToInt()) shl 16) or
-                (clamp(f.c[1][i].roundToInt()) shl 8) or clamp(f.c[2][i].roundToInt())
+        rows(bh) { from, to ->
+            val c = FloatArray(3)
+            for (y in from until to) for (x in 0 until bw) {
+                val s = (y + top) * w + x + left
+                if (!mask[s]) continue
+                half.around(x, y, c)
+                px[s] = OPAQUE or (clamp(c[0].roundToInt()) shl 16) or (clamp(c[1].roundToInt()) shl 8) or clamp(c[2].roundToInt())
+            }
         }
     }
 
@@ -487,17 +517,22 @@ object Filters {
 
     private fun light(p: Int) = ((p shr 16 and 255) * 77 + (p shr 8 and 255) * 150 + (p and 255) * 29) shr 8
 
+    /** Brightness at a point. A plain lambda would turn each of the millions of numbers into an object. */
+    private fun interface Brightness {
+        fun at(x: Int, y: Int): Int
+    }
+
     /**
      * The brightness that most points around a place have, which on a page is that of the paper.
-     * [at] gives the brightness of a point, or -1 where it is not known.
+     * [seen] gives the brightness of a point, or -1 where it is not known.
      */
-    private fun commonLight(w: Int, h: Int, at: (Int, Int) -> Int): (Int, Int) -> Int {
+    private fun commonLight(w: Int, h: Int, seen: Brightness): Brightness {
         val size = 32
         val cols = (w + size - 1) / size
         val rows = (h + size - 1) / size
         val counts = Array(cols * rows) { IntArray(64) }
         for (y in 0 until h) for (x in 0 until w) {
-            val v = at(x, y)
+            val v = seen.at(x, y)
             if (v >= 0) counts[y / size * cols + x / size][v shr 2]++
         }
         fun middle(tx: Int, ty: Int, reach: Int): Int {
@@ -508,15 +543,15 @@ object Filters {
             }
             val all = sum.sum()
             if (all < 200 && reach < max(cols, rows)) return middle(tx, ty, reach * 2)
-            var seen = 0
+            var passed = 0
             for (i in 0..63) {
-                seen += sum[i]
-                if (seen * 2 >= all) return i * 4 + 2
+                passed += sum[i]
+                if (passed * 2 >= all) return i * 4 + 2
             }
             return 128
         }
         val found = IntArray(cols * rows) { middle(it % cols, it / cols, 1) }
-        return { x, y -> found[y / size * cols + x / size] }
+        return Brightness { x, y -> found[y / size * cols + x / size] }
     }
 
     private fun clamp(v: Int) = if (v < 0) 0 else if (v > 255) 255 else v

@@ -27,6 +27,7 @@ import java.awt.Graphics2D
 import java.awt.Polygon
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.lang.management.ManagementFactory
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.random.Random
@@ -224,6 +225,35 @@ class ScanEngineTest {
         Filters.fill(px, w, h, Filters.grow(mask, w, h, 3))
         assertTrue("red line is gone", (px[190 * w + 240] shr 8 and 255) > 225)
         assertTrue("black text stays", (px[62 * w + 50] and 255) < 60)
+    }
+
+    /** Marks all over a page in print quality must not need more memory than a small phone gives to an app. */
+    @Test
+    fun wholePagesFitIntoMemory() {
+        val w = 2480
+        val h = 3508
+        val paper = Color(244, 243, 240).rgb
+        val blue = Color(30, 62, 180).rgb
+        val px = IntArray(w * h) { paper }
+        for (line in 0 until 6) {
+            val top = 120 + line * (h - 300) / 5
+            for (y in top until top + 14) for (x in 150 until w - 150) px[y * w + x] = blue
+        }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        fun megabytes(work: () -> Unit): Long {
+            val before = threads.getThreadAllocatedBytes(Thread.currentThread().id)
+            work()
+            return (threads.getThreadAllocatedBytes(Thread.currentThread().id) - before) shr 20
+        }
+        lateinit var mask: BooleanArray
+        val finding = megabytes { mask = Filters.grow(Filters.inkMask(px, w, h, InkColor.BLUE, 0.5f), w, h, 4) }
+        val filling = megabytes { Filters.fill(px, w, h, mask) }
+        assertTrue("finding the ink takes $finding MB", finding < 170)
+        assertTrue("filling takes $filling MB", filling < 60)
+        for (y in 0 until h step 7) for (x in 0 until w step 7) {
+            val p = px[y * w + x]
+            assertTrue("$x, $y: ${p and 0xFFFFFF}", abs((p shr 16 and 255) - 244) < 4 && abs((p and 255) - 240) < 4)
+        }
     }
 
     private val rowsOf = listOf(listOf("No", "Name", "Total"), listOf("1", "Pipe", "120"), listOf("2", "Valve", "1,500"))

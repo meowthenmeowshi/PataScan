@@ -87,6 +87,8 @@ fun PickScreen(tool: Tool) {
 
     fun use(doc: Doc) {
         go.nav.popBackStack()
+        // These change the document itself. It waits underneath, so that the result is seen afterwards.
+        if (tool in setOf(Tool.SIGN, Tool.WATERMARK, Tool.SMART_ERASE, Tool.ERASE_MARKS)) go.open(doc.id)
         go.use(tool, doc)
     }
 
