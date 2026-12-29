@@ -226,7 +226,7 @@ private fun HomeTab(shelf: Shelf, ticks: Ticks, start: (Tool) -> Unit, onAll: ()
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             SoftButton("Share", Modifier.weight(1f)) { go.ask = Ask(Ask.Kind.SHARE, doc, doc.pages) }
                             SoftButton("To Word", Modifier.weight(1f), Icons.Rounded.AutoAwesome) { go.use(Tool.TO_WORD, doc) }
-                            SoftButton("View", Modifier.weight(1f)) { go.to(PageRoute(doc.id, 0)) }
+                            SoftButton("View", Modifier.weight(1f)) { go.show(PageRoute(doc.id, 0)) }
                         }
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).height(0.8.dp).background(c.line))
                     }
@@ -260,7 +260,7 @@ private fun HomeBar() {
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SearchDoor(Modifier.weight(1f)) { go.to(SearchRoute) }
+        SearchDoor(Modifier.weight(1f)) { go.show(SearchRoute) }
         IconAction(if (c.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode, if (c.dark) "Switch to light mode" else "Switch to dark mode", Modifier.padding(start = 6.dp), tint = if (c.dark) Color(0xFFF0B93A) else Color(0xFF4F6FD0)) {
             prefs.change { it.copy(theme = if (c.dark) ThemeMode.LIGHT else ThemeMode.DARK) }
         }
@@ -279,7 +279,7 @@ private fun DraftNotice(pages: Int) {
             Label("Unsaved scan", size = 15.sp, weight = FontWeight.Medium)
             Label("${pagesText(pages)} waiting to be saved", size = 13.sp, color = Pata.colors.soft)
         }
-        SoftButton("Continue") { go.to(ReviewRoute) }
+        SoftButton("Continue") { go.show(ReviewRoute) }
     }
 }
 

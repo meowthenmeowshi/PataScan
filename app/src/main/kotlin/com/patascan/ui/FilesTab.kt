@@ -104,7 +104,7 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
             val bytes by graph.library.storedBytes.collectAsStateWithLifecycle()
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(0.46f).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Manage documents") { go.to(ManageRoute) }.padding(end = 6.dp),
+                    Modifier.weight(0.46f).clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Manage documents") { go.show(ManageRoute) }.padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -115,7 +115,7 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                         Label("saved on phone", size = 11.5.sp, color = c.soft, lines = 1)
                     }
                 }
-                SearchDoor(Modifier.weight(0.54f)) { go.to(SearchRoute) }
+                SearchDoor(Modifier.weight(0.54f)) { go.show(SearchRoute) }
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigDoor(Icons.AutoMirrored.Rounded.DriveFileMove, "Import Files", Color(0xFF4F7DF0), onClick = pickers.files)
@@ -148,10 +148,10 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                 }
             }
             if (folder == null && show == Show.ALL) item(key = SIGNED, span = { GridItemSpan(maxLineSpan) }) {
-                FolderRow("Signed Documents", "${shelf.live.count { it.signed }}", Icons.Rounded.FolderSpecial, strong = true) { go.to(FolderRoute(SIGNED)) }
+                FolderRow("Signed Documents", "${shelf.live.count { it.signed }}", Icons.Rounded.FolderSpecial, strong = true) { go.show(FolderRoute(SIGNED)) }
             }
             items(folders, key = { "f${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { f ->
-                FolderRow(f.name, "${shelf.live.count { it.folder == f.id }}") { go.to(FolderRoute(f.id)) }
+                FolderRow(f.name, "${shelf.live.count { it.folder == f.id }}") { go.show(FolderRoute(f.id)) }
             }
             if (docs.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Empty(

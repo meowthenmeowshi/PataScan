@@ -78,11 +78,11 @@ fun Overlays() {
             onNo = {
                 go.graph.jobs.start("Saving the last scan") {
                     go.graph.studio.saveDraft()
-                    go.to(route)
+                    go.show(route)
                 }
             },
             onClose = { go.unfinished = null },
-        ) { go.to(ReviewRoute) }
+        ) { go.show(ReviewRoute) }
     }
     outcome?.let { OutcomeSheet(it) { jobs.outcome.value = null } }
     running?.let { r ->

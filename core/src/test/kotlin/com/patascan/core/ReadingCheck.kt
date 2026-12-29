@@ -46,7 +46,7 @@ class ReadingCheck {
                     lineIds.getOrPut("${c[2]}.${c[3]}.${c[4]}") { lineIds.size }, paraIds.getOrPut("${c[2]}.${c[3]}") { paraIds.size },
                 )
             }
-            val page = PageText(words, h.toFloat() / w)
+            val page = PageText(words, h.toFloat() / w).mended()
             val rows = TableReader.read(page, grid)
             println("   unread cells: ${grid?.let { TableReader.unreadCells(gray, w, h, page, it).size }}")
             rows.forEach { println("   $it") }

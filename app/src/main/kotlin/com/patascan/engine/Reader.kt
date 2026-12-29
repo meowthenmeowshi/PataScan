@@ -116,7 +116,7 @@ class Reader(private val context: Context, private val library: Library, private
                 words = words.sortedWith(compareBy({ it.line }, { it.left }))
             }
             api.clear()
-            return Reading(PageText(words, aspect), grid)
+            return Reading(PageText(words, aspect).mended(), grid)
         }
 
         private fun words(w: Int, h: Int): List<Word> {

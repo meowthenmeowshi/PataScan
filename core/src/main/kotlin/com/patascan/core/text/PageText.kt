@@ -86,9 +86,47 @@ data class PageText(val words: List<Word>, val aspect: Float, val language: Stri
         return out
     }
 
+    /**
+     * Puts right the numbers of a Bangla list that were read with English letters. Below "১।" and
+     * "২।" a line that starts at the same edge with "ol" is item "৩।".
+     */
+    fun mended(): PageText {
+        val out = words.toMutableList()
+        var next = 0
+        var end = ""
+        var edge = 0f
+        for (line in words.indices.groupBy { words[it].line }.toSortedMap().values) {
+            val first = words[line[0]]
+            val item = LIST_NUMBER.matchEntire(first.text)
+            if (item != null) {
+                next = item.groupValues[1].map { it - '০' }.fold(0) { n, d -> n * 10 + d } + 1
+                end = item.groupValues[2]
+                edge = first.left
+            } else if (next > 1 && abs(first.left - edge) < 0.015f && looksLike(first.text, next) && line.drop(1).any { i -> words[i].text.any { it in BANGLA } }) {
+                out[line[0]] = first.copy(text = bangla(next) + end)
+                next++
+            }
+        }
+        return copy(words = out)
+    }
+
+    private fun looksLike(token: String, number: Int): Boolean {
+        val digits = bangla(number)
+        val body = token.trimEnd('l', 'L', '1', 'I', '|', '।', '!', '.', ')')
+        return body.length == digits.length && body.indices.all { body[it] == digits[it] || body[it] in MISTAKEN[digits[it] - '০'] }
+    }
+
     private fun lineHeight(line: List<Word>) = median(line.map { it.height })
 
     companion object {
+        private val BANGLA = '\u0980'..'\u09FF'
+        private val LIST_NUMBER = Regex("([০-৯]{1,2})([।.)])")
+
+        /** What each Bangla digit was seen to be read as when it stands alone before a list item. */
+        private val MISTAKEN = arrayOf("oO0", "dsS5>", "2RZ", "oO0©ও", "8", "&cC¢", "uUwWb", "49", "ovVb", ">dS")
+
+        private fun bangla(n: Int) = n.toString().map { '০' + (it - '0') }.joinToString("")
+
         internal fun median(v: List<Float>): Float = if (v.isEmpty()) 0f else v.sorted()[v.size / 2]
     }
 }
@@ -242,13 +280,19 @@ object TableReader {
         return n
     }
 
-    /** Paints the ruled lines white so the reader does not mistake them for letters. */
+    /**
+     * Paints over the ruled lines so the reader does not mistake them for letters. The paint has
+     * the tone of the paper: even a slightly brighter stripe is read as a bracket now and then.
+     */
     fun eraseGrid(px: IntArray, w: Int, h: Int, grid: Grid) {
-        for (c in grid.columns) wipe(px, c, h, w, max(w, h)) { t, p -> t * w + p }
-        for (l in grid.rows) wipe(px, l, w, h, max(w, h)) { t, p -> p * w + t }
+        val tones = IntArray(256)
+        for (p in px) tones[p and 255]++
+        val paper = (0xFF shl 24) or tones.indices.maxBy { tones[it] } * 0x010101
+        for (c in grid.columns) wipe(px, c, h, w, max(w, h), paper) { t, p -> t * w + p }
+        for (l in grid.rows) wipe(px, l, w, h, max(w, h), paper) { t, p -> p * w + t }
     }
 
-    private fun wipe(px: IntArray, rule: Rule, tn: Int, pn: Int, longest: Int, index: (Int, Int) -> Int) {
+    private fun wipe(px: IntArray, rule: Rule, tn: Int, pn: Int, longest: Int, paper: Int, index: (Int, Int) -> Int) {
         val r = max(3, longest / 560)
         fun near(t: Int): IntRange {
             val p = (rule.position(t.toFloat() / tn) * pn).toInt()
@@ -263,7 +307,7 @@ object TableReader {
         while (from > first && near(from - 1).any { px[index(from - 1, it)] and 255 < INK }) from--
         val last = min(tn - 1, to + reach)
         while (to < last && near(to + 1).any { px[index(to + 1, it)] and 255 < INK }) to++
-        for (t in from..to) for (p in near(t)) px[index(t, p)] = -1
+        for (t in from..to) for (p in near(t)) px[index(t, p)] = paper
     }
 
     /** A cell of a ruled table, in page units 0..1. */
@@ -355,9 +399,24 @@ object TableReader {
             cells[r][min(c, cols - 1)] += word
         }
 
-        fun table(): List<List<String>> = cells.map { row ->
-            row.map { cell -> byLine(cell).joinToString("\n") { l -> l.joinToString(" ") { it.text } } }
+        fun table(): List<List<String>> = withoutStrayBrackets(
+            cells.map { row -> row.map { cell -> byLine(cell).joinToString("\n") { l -> l.joinToString(" ") { it.text } } } },
+        )
+    }
+
+    private val PLAIN_NUMBER = Regex("[-+]?[0-9০-৯][0-9০-৯.,/%]*")
+    private val BRACKETED = Regex("([-+]?[0-9০-৯][0-9০-৯.,/%]*) ?[)}\\]|]")
+
+    /**
+     * In the wide gap behind a short number the reader sometimes sees a bracket that is not there.
+     * It is dropped where the other numbers of the column have none, so "1)", "2)", "3)" stay.
+     */
+    internal fun withoutStrayBrackets(rows: List<List<String>>): List<List<String>> {
+        val stray = List(rows.maxOfOrNull { it.size } ?: 0) { c ->
+            val column = rows.mapNotNull { it.getOrNull(c) }
+            column.count(PLAIN_NUMBER::matches) > column.count(BRACKETED::matches)
         }
+        return rows.map { row -> row.mapIndexed { c, cell -> if (stray[c]) BRACKETED.matchEntire(cell)?.groupValues?.get(1) ?: cell else cell } }
     }
 
     /** No ruled lines: columns are where nearly every row leaves the same gap. */

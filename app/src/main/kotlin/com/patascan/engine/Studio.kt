@@ -199,14 +199,16 @@ class Studio(
         done
     }
 
-    /** Turns the page a quarter to the right, keeping anything that was drawn on it. */
+    /** Turns the page a quarter to the right. The finished picture is turned as it is, which is quick and keeps what was drawn on it. */
     suspend fun turn(page: Page, degrees: Int = 90) = withContext(Dispatchers.Default) {
-        if (page.marked) {
-            val b = Images.turn(Images.loadOwn(library.finished(page.id)), degrees)
-            saveMarked(page, b)
-        } else {
-            remake(page.copy(rotation = (page.rotation + degrees + 360) % 360))
-        }
+        val next = page.copy(rotation = (page.rotation + degrees + 360) % 360)
+        // The date and time stay upright in their corner, so they have to be printed anew.
+        if (page.stamp != null && !page.marked) return@withContext remake(next)
+        val b = Images.turn(Images.loadOwn(library.picture(page)), degrees)
+        if (next.plain) library.finished(page.id).delete() else Images.saveJpeg(b, library.finished(page.id), PAGE_QUALITY)
+        val done = sized(next, b)
+        library.edit { s -> s.withPage(page.id) { done } }
+        done
     }
 
     /** Stores a page that was drawn on: signed, erased, or given a watermark. */

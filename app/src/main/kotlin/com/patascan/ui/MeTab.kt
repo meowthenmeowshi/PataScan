@@ -112,13 +112,13 @@ fun MeTab(shelf: Shelf) {
         StoredCard(shelf)
         Card {
             MenuRow(Icons.Rounded.Palette, "Appearance", value = settings.theme.label, arrow = true) { themes = true }
-            MenuRow(Icons.Rounded.DocumentScanner, "Scan", arrow = true) { go.to(ScanSettingsRoute) }
-            MenuRow(Icons.Rounded.Inventory2, "Manage Documents", arrow = true) { go.to(ManageRoute) }
+            MenuRow(Icons.Rounded.DocumentScanner, "Scan", arrow = true) { go.show(ScanSettingsRoute) }
+            MenuRow(Icons.Rounded.Inventory2, "Manage Documents", arrow = true) { go.show(ManageRoute) }
         }
         Card {
-            MenuRow(Icons.Rounded.WorkspacePremium, "Credits", arrow = true) { go.to(CreditsRoute) }
-            MenuRow(Icons.AutoMirrored.Rounded.HelpOutline, "Help", arrow = true) { go.to(HelpRoute) }
-            MenuRow(Icons.Rounded.Info, "About", arrow = true) { go.to(AboutRoute) }
+            MenuRow(Icons.Rounded.WorkspacePremium, "Credits", arrow = true) { go.show(CreditsRoute) }
+            MenuRow(Icons.AutoMirrored.Rounded.HelpOutline, "Help", arrow = true) { go.show(HelpRoute) }
+            MenuRow(Icons.Rounded.Info, "About", arrow = true) { go.show(AboutRoute) }
         }
         Box(Modifier.height(8.dp))
     }
@@ -356,7 +356,7 @@ fun ManageScreen() {
                     go.safely { open.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }
                 }
             }
-            Card { MenuRow(Icons.Rounded.AutoDelete, "Recently deleted", value = "${now.docs.count { it.deleted != null }}", arrow = true) { go.to(TrashRoute) } }
+            Card { MenuRow(Icons.Rounded.AutoDelete, "Recently deleted", value = "${now.docs.count { it.deleted != null }}", arrow = true) { go.show(TrashRoute) } }
         }
     }
 }

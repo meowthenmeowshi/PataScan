@@ -156,7 +156,7 @@ fun DocScreen(id: String, choosing: Boolean) {
                     BarItem(Icons.Rounded.Delete, "Delete", enabled = chosen.isNotEmpty(), tint = c.danger) { deleting = true }
                 } else BottomBar {
                     BarItem(Icons.Rounded.AddAPhoto, "Add") { adding = true }
-                    BarItem(Icons.Rounded.Visibility, "View") { go.to(PageRoute(doc.id, 0)) }
+                    BarItem(Icons.Rounded.Visibility, "View") { go.show(PageRoute(doc.id, 0)) }
                     BarItem(Icons.AutoMirrored.Rounded.Notes, "Text") { go.use(Tool.EXTRACT_TEXT, doc) }
                     BarItem(Icons.Rounded.HistoryEdu, "Sign") { go.use(Tool.SIGN, doc) }
                     BarItem(Icons.Rounded.MoreHoriz, "More") { more = true }
@@ -182,7 +182,7 @@ fun DocScreen(id: String, choosing: Boolean) {
                                         go.quietly { graph.library.changeDoc(doc.id) { d -> d.copy(pages = d.pages.sortedBy { p -> ids.indexOf(p.id).let { if (it < 0) Int.MAX_VALUE else it } }) } }
                                     },
                                 )
-                                .clickable(role = Role.Button, onClickLabel = if (active) "Select" else "Open") { if (active) ticks.flip(page.id) else go.to(PageRoute(doc.id, index)) },
+                                .clickable(role = Role.Button, onClickLabel = if (active) "Select" else "Open") { if (active) ticks.flip(page.id) else go.show(PageRoute(doc.id, index)) },
                         ) {
                             Box {
                                 Thumb(page, Modifier.fillMaxWidth().aspectRatio(0.75f).padding(8.dp), ContentScale.Fit)
@@ -298,14 +298,14 @@ fun PageScreen(docId: String, start: Int) {
         bottom = {
             BottomBar {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    BarItem(Icons.Rounded.Crop, "Crop") { go.to(EditRoute(page.id, 0)) }
-                    BarItem(Icons.Rounded.FilterVintage, "Filter") { go.to(EditRoute(page.id, 1)) }
+                    BarItem(Icons.Rounded.Crop, "Crop") { go.show(EditRoute(page.id, 0)) }
+                    BarItem(Icons.Rounded.FilterVintage, "Filter") { go.show(EditRoute(page.id, 1)) }
                     BarItem(Icons.Rounded.RotateRight, "Rotate") { go.graph.jobs.start("Turning the page") { graph.studio.turn(page) } }
-                    BarItem(Icons.AutoMirrored.Rounded.Notes, "Text") { go.to(TextRoute(doc.id, page.id)) }
-                    BarItem(Icons.Rounded.HistoryEdu, "Sign") { go.to(SignRoute(page.id)) }
-                    BarItem(Icons.Rounded.AutoFixNormal, "Erase") { go.to(EraseRoute(page.id)) }
-                    BarItem(Icons.Rounded.FormatColorReset, "Marks") { go.to(InkRoute(page.id)) }
-                    BarItem(Icons.Rounded.Approval, "Watermark") { go.to(WatermarkRoute(doc.id, page.id)) }
+                    BarItem(Icons.AutoMirrored.Rounded.Notes, "Text") { go.show(TextRoute(doc.id, page.id)) }
+                    BarItem(Icons.Rounded.HistoryEdu, "Sign") { go.show(SignRoute(page.id)) }
+                    BarItem(Icons.Rounded.AutoFixNormal, "Erase") { go.show(EraseRoute(page.id)) }
+                    BarItem(Icons.Rounded.FormatColorReset, "Marks") { go.show(InkRoute(page.id)) }
+                    BarItem(Icons.Rounded.Approval, "Watermark") { go.show(WatermarkRoute(doc.id, page.id)) }
                     if (page.marked) BarItem(Icons.Rounded.LayersClear, "Undo marks") { clearing = true }
                     BarItem(Icons.Rounded.Delete, "Delete", tint = Pata.colors.danger) { deleting = true }
                 }

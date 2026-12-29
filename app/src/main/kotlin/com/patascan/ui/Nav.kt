@@ -66,7 +66,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
 
     class Locked(val picked: PhoneFiles.Picked, val file: File, val wrong: Boolean, val then: suspend (Doc) -> Unit)
 
-    fun to(route: Any) = nav.navigate(route) { launchSingleTop = true }
+    fun show(route: Any) = nav.navigate(route) { launchSingleTop = true }
 
     fun back() {
         if (nav.previousBackStackEntry != null) nav.popBackStack()
@@ -99,7 +99,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
 
     fun scan(mode: ScanMode = ScanMode.DOCUMENT, into: String? = null, folder: String? = null) {
         val route = CameraRoute(mode.name, into, folder)
-        if (graph.library.shelf.value?.draft?.pages.isNullOrEmpty()) to(route) else unfinished = route
+        if (graph.library.shelf.value?.draft?.pages.isNullOrEmpty()) show(route) else unfinished = route
     }
 
     /** From the camera to the pages that were taken, leaving the camera behind. */
@@ -107,7 +107,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
         if (!nav.popBackStack(ReviewRoute, inclusive = false)) nav.navigate(ReviewRoute) { popUpTo<CameraRoute> { inclusive = true } }
     }
 
-    fun open(doc: String) = to(DocRoute(doc))
+    fun open(doc: String) = show(DocRoute(doc))
 
     /** Starts a tool that was chosen without a document, asking for one where it needs it. */
     fun start(tool: Tool) {
@@ -120,10 +120,10 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
             Tool.SLIDES -> scan(ScanMode.SLIDES)
             Tool.WHITEBOARD -> scan(ScanMode.WHITEBOARD)
             Tool.TIMESTAMP -> scan(ScanMode.TIMESTAMP)
-            Tool.SCAN_CODE -> to(CodeRoute)
+            Tool.SCAN_CODE -> show(CodeRoute)
             // Importing needs the system's own picker, which the calling screen opens.
             Tool.IMPORT_IMAGES, Tool.IMPORT_FILES -> Unit
-            else -> to(PickRoute(tool.name))
+            else -> show(PickRoute(tool.name))
         }
     }
 
@@ -141,12 +141,12 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
             Tool.LOCK -> ask = Ask(Ask.Kind.LOCK, doc, pages)
             Tool.COMPRESS -> ask = Ask(Ask.Kind.COMPRESS, doc, pages)
             Tool.PRINT -> print(doc, pages)
-            Tool.EXTRACT_TEXT -> to(TextRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
-            Tool.WATERMARK -> to(WatermarkRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
-            Tool.SIGN -> onOnePage(doc, pages) { to(SignRoute(it.id)) }
-            Tool.SMART_ERASE -> onOnePage(doc, pages) { to(EraseRoute(it.id)) }
-            Tool.ERASE_MARKS -> onOnePage(doc, pages) { to(InkRoute(it.id)) }
-            Tool.EXTRACT_PAGES -> to(DocRoute(doc.id, choosing = true))
+            Tool.EXTRACT_TEXT -> show(TextRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
+            Tool.WATERMARK -> show(WatermarkRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
+            Tool.SIGN -> onOnePage(doc, pages) { show(SignRoute(it.id)) }
+            Tool.SMART_ERASE -> onOnePage(doc, pages) { show(EraseRoute(it.id)) }
+            Tool.ERASE_MARKS -> onOnePage(doc, pages) { show(InkRoute(it.id)) }
+            Tool.EXTRACT_PAGES -> show(DocRoute(doc.id, choosing = true))
             Tool.REORDER -> {
                 open(doc.id)
                 say("Hold a page, then drag it to its new place")
@@ -158,7 +158,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
     /** With a single page the tool opens straight away; otherwise the page is chosen first. */
     private fun onOnePage(doc: Doc, pages: List<Page>, then: (Page) -> Unit) {
         if (pages.size == 1) then(pages[0]) else {
-            to(PageRoute(doc.id, 0))
+            show(PageRoute(doc.id, 0))
             say("Swipe to the page you want, then choose the tool below")
         }
     }
@@ -179,7 +179,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
                 at(i.toFloat() / uris.size, if (uris.size > 1) "${i + 1} of ${uris.size}" else null)
                 graph.studio.addPhoto(graph.studio.fetch(uri), fromGallery = true)
             }
-            to(ReviewRoute)
+            show(ReviewRoute)
         }
     }
 

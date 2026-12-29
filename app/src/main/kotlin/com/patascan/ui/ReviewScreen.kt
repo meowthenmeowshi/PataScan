@@ -87,7 +87,7 @@ fun ReviewScreen() {
         val doc = graph.studio.saveDraft() ?: return@start
         go.home()
         go.open(doc.id)
-        if (draft.mode == ScanMode.TEXT) go.to(TextRoute(doc.id))
+        if (draft.mode == ScanMode.TEXT) go.show(TextRoute(doc.id))
     }
 
     Screen(
@@ -98,9 +98,9 @@ fun ReviewScreen() {
         },
         bottom = {
             BottomBar {
-                BarItem(Icons.Rounded.Replay, "Retake") { go.to(CameraRoute(draft.mode.name, draft.into, draft.folder, replace = page.id)) }
-                BarItem(Icons.Rounded.Crop, "Crop", enabled = page.ready) { go.to(EditRoute(page.id, 0)) }
-                BarItem(Icons.Rounded.FilterVintage, "Filter", enabled = page.ready) { go.to(EditRoute(page.id, 1)) }
+                BarItem(Icons.Rounded.Replay, "Retake") { go.show(CameraRoute(draft.mode.name, draft.into, draft.folder, replace = page.id)) }
+                BarItem(Icons.Rounded.Crop, "Crop", enabled = page.ready) { go.show(EditRoute(page.id, 0)) }
+                BarItem(Icons.Rounded.FilterVintage, "Filter", enabled = page.ready) { go.show(EditRoute(page.id, 1)) }
                 BarItem(Icons.Rounded.RotateRight, "Rotate", enabled = page.ready) { graph.jobs.start("Turning the page") { graph.studio.turn(page) } }
                 BarItem(Icons.Rounded.Delete, "Delete", tint = c.danger) { deleting = true }
             }
@@ -135,7 +135,7 @@ fun ReviewScreen() {
             }
             item(key = "add") {
                 Box(
-                    Modifier.size(52.dp, 68.dp).clip(RoundedCornerShape(6.dp)).background(c.raised).clickable(role = Role.Button, onClickLabel = "Scan another page") { go.to(CameraRoute(draft.mode.name, draft.into, draft.folder)) },
+                    Modifier.size(52.dp, 68.dp).clip(RoundedCornerShape(6.dp)).background(c.raised).clickable(role = Role.Button, onClickLabel = "Scan another page") { go.show(CameraRoute(draft.mode.name, draft.into, draft.folder)) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Add, "Add a page", tint = c.accentText) }
             }

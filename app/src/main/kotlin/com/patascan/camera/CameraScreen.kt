@@ -201,7 +201,7 @@ fun CameraScreen(route: CameraRoute) {
 private fun leaveWith(go: Go, mode: ScanMode, page: String?) {
     if (mode == ScanMode.ID_PHOTO && page != null) {
         go.back()
-        go.to(IdPhotoRoute(page))
+        go.show(IdPhotoRoute(page))
     } else {
         go.review()
     }

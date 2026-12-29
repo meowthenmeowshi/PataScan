@@ -1,5 +1,6 @@
 package com.patascan
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.assertCountEquals
@@ -21,8 +22,10 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import android.view.inspector.WindowInspector
+import androidx.core.content.FileProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.patascan.data.ScanMode
 import com.patascan.data.ThemeMode
 import kotlinx.coroutines.runBlocking
@@ -151,6 +154,25 @@ class ScreensTest {
         press("Remove marks")
         gone("Undo marks")
         shot("page_clean")
+    }
+
+    /** Another app hands over pictures: they must end up on the review page, ready to be saved. */
+    @Test
+    fun shared() {
+        theme = "shared"
+        val app = rule.activity
+        val dir = File(app.cacheDir, "exports").apply { mkdirs() }
+        val sent = listOf("a.jpg" to Samples.letter("Office order"), "b.jpg" to Samples.table()).map { (name, page) ->
+            FileProvider.getUriForFile(app, "${app.packageName}.files", Samples.file(Samples.photo(page), dir, name))
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/jpeg").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(sent))
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(app, intent) }
+        see("Crop")
+        assertEquals(2, graph.library.shelf.value!!.draft!!.pages.size)
+        shot("review")
+        press("Save")
+        see("Add pages")
+        assertEquals(null, graph.library.shelf.value!!.draft)
     }
 
     /** A scan from the photo to the saved document, with the page found and straightened on the way. */
