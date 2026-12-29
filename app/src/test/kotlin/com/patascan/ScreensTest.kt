@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import android.view.inspector.WindowInspector
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -33,9 +36,13 @@ import com.patascan.data.ScanMode
 import com.patascan.data.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import java.io.File
 
@@ -43,8 +50,13 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class ScreensTest {
 
+    private val rule = createAndroidComposeRule<MainActivity>()
+
+    /** The bar with the clock and the one with the back button have to be there before the app starts. */
     @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    val rules: RuleChain = RuleChain.outerRule(object : TestWatcher() {
+        override fun starting(d: Description) = PhoneBars.show(buttons = d.methodName != "dark")
+    }).around(rule)
 
     private val graph get() = (rule.activity.application as PataScanApp).graph
     private val shots = File("build/screens").apply { mkdirs() }
@@ -324,6 +336,7 @@ class ScreensTest {
     private fun shot(name: String) {
         Thread.sleep(250)
         rule.waitForIdle()
+        clearOfBars(name)
         rule.runOnUiThread {
             val views = WindowInspector.getGlobalWindowViews()
             val first = views.first()
@@ -336,7 +349,24 @@ class ScreensTest {
                 v.draw(c)
                 c.restore()
             }
+            PhoneBars.draw(c, rule.activity.window, first.width, first.height)
             File(shots, "${theme}_$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** Nothing that can be read or tapped may lie under the clock or under the buttons of the phone. */
+    private fun clearOfBars(screen: String) {
+        val decor = rule.activity.window.decorView
+        val bars = ViewCompat.getRootWindowInsets(decor)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+        assertTrue("the phone shows its bars", bars.top > 0 && bars.bottom > 0)
+        val low = decor.height - bars.bottom
+        for (n in rule.onAllNodes(hasClickAction() or SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()) {
+            val window = n.positionOnScreen - n.positionInWindow
+            val b = n.boundsInWindow.translate(window)
+            // What lies behind a sheet reaches over the whole screen.
+            if (b.isEmpty || b.height > decor.height * 0.4f) continue
+            val what = n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "something"
+            assertTrue("$theme $screen: \"$what\" at ${b.top}..${b.bottom} lies under a bar, free is ${bars.top}..$low", b.top >= bars.top && b.bottom <= low)
         }
     }
 }
