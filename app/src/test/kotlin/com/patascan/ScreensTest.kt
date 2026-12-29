@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
 import android.view.inspector.WindowInspector
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -44,6 +46,7 @@ import org.junit.rules.RuleChain
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import java.io.File
 
 /** Walks through the app the way a person would and keeps a picture of every screen in build/screens. */
@@ -55,7 +58,13 @@ class ScreensTest {
     /** The bar with the clock and the one with the back button have to be there before the app starts. */
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(object : TestWatcher() {
-        override fun starting(d: Description) = PhoneBars.show(buttons = d.methodName != "dark")
+        override fun starting(d: Description) {
+            PhoneBars.show(buttons = d.methodName != "dark")
+            if (d.methodName == "small") {
+                RuntimeEnvironment.setQualifiers("w320dp-h600dp-xhdpi")
+                RuntimeEnvironment.setFontScale(1.3f)
+            }
+        }
     }).around(rule)
 
     private val graph get() = (rule.activity.application as PataScanApp).graph
@@ -83,16 +92,21 @@ class ScreensTest {
     @Test
     fun dark() = walk(ThemeMode.DARK)
 
-    private fun walk(mode: ThemeMode) {
-        theme = mode.name.lowercase()
+    /** A small phone on which the letters are set large. */
+    @Test
+    fun small() = walk(ThemeMode.LIGHT, "small")
+
+    private fun walk(mode: ThemeMode, name: String = mode.name.lowercase()) {
+        theme = name
         graph.prefs.change { it.copy(theme = mode) }
-        see("Notice for the monthly meeting")
+        val roomy = name != "small"
+        see("Tax receipt 2026")
         shot("home")
-        tick("Tax receipt 2026", watch = "Stock register")
+        if (roomy) tick("Tax receipt 2026", watch = "Stock register")
         tab("Files")
         see("Office letters")
         shot("files")
-        tick("Tax receipt 2026", watch = "Notice for the monthly meeting")
+        if (roomy) tick("Tax receipt 2026", watch = "Notice for the monthly meeting")
         tab("Tools")
         shot("tools")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Scan Code"))
@@ -114,6 +128,7 @@ class ScreensTest {
         }
 
         tab("Home")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Notice for the monthly meeting"))
         tap("Notice for the monthly meeting")
         shot("document")
         point("Share")
@@ -125,6 +140,8 @@ class ScreensTest {
         press("Open")
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("No app on this phone", substring = true)).fetchSemanticsNodes().size == 2 }
         shot("no_viewer")
+        // The message goes away by itself.
+        rule.mainClock.advanceTimeBy(11_000)
         back()
         point("Select pages")
         shot("choosing")
@@ -138,6 +155,10 @@ class ScreensTest {
         press("Erase Marks on this page")
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Done") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         back()
+        // The question has been answered. What is left is the page itself.
+        see("Page 1 of 3")
+        see("Rotate")
+        rule.onAllNodesWithText("Erase Marks on this page").assertCountEquals(0)
         back()
         press("View")
         see("Page 1 of 3")
@@ -354,6 +375,18 @@ class ScreensTest {
         }
     }
 
+    /** A word that does not fit into its place may get smaller, but it must not go on in the next line. */
+    private fun assertWhole(screen: String, n: SemanticsNode) {
+        val laid = mutableListOf<TextLayoutResult>().also { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }
+        for (r in laid) {
+            val text = r.layoutInput.text.text
+            for (line in 0 until r.lineCount - 1) {
+                val end = r.getLineEnd(line)
+                assertTrue("$theme $screen: a word is torn in \"$text\" after \"${text.take(end)}\"", end !in 1 until text.length || !text[end - 1].isLetterOrDigit() || !text[end].isLetterOrDigit())
+            }
+        }
+    }
+
     /** Nothing that can be read or tapped may lie under the clock or under the buttons of the phone. */
     private fun clearOfBars(screen: String) {
         val decor = rule.activity.window.decorView
@@ -367,6 +400,7 @@ class ScreensTest {
             if (b.isEmpty || b.height > decor.height * 0.4f) continue
             val what = n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: "something"
             assertTrue("$theme $screen: \"$what\" at ${b.top}..${b.bottom} lies under a bar, free is ${bars.top}..$low", b.top >= bars.top && b.bottom <= low)
+            assertWhole(screen, n)
         }
     }
 }

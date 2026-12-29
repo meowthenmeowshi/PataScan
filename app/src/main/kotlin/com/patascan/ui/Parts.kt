@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -72,6 +73,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +101,10 @@ import kotlin.math.floor
 
 // Small building blocks shared by all screens.
 
+/** True on narrow phones and where the letters are set large. Some words then have to be smaller to stay in one piece. */
+@Composable
+fun tight() = LocalDensity.current.fontScale > 1.05f || LocalConfiguration.current.screenWidthDp < 350
+
 @Composable
 fun Label(
     text: String,
@@ -108,8 +115,10 @@ fun Label(
     lines: Int = Int.MAX_VALUE,
     align: TextAlign? = null,
     lineHeight: TextUnit = TextUnit.Unspecified,
+    /** Gets smaller where the place is too narrow, instead of losing its end. */
+    fit: Boolean = false,
 ) = Text(
-    text, modifier, color = color, fontSize = size, fontWeight = weight, letterSpacing = 0.sp, maxLines = lines, overflow = TextOverflow.Ellipsis,
+    text, modifier, color = color, autoSize = if (fit && tight()) TextAutoSize.StepBased(size * 0.6f, size, 0.5.sp) else null, fontSize = size, fontWeight = weight, letterSpacing = 0.sp, maxLines = lines, overflow = TextOverflow.Ellipsis,
     textAlign = align, lineHeight = if (lineHeight == TextUnit.Unspecified) size * 1.32f else lineHeight,
 )
 
@@ -150,7 +159,7 @@ fun Screen(
                     .then(if (onTitle != null) Modifier.clickable(onClickLabel = "Rename", onClick = onTitle) else Modifier)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
-                Label(title, size = 19.sp, weight = FontWeight.Medium, lines = 1)
+                Label(title, size = 19.sp, weight = FontWeight.Medium, lines = 1, fit = subtitle == null)
                 if (subtitle != null) Label(subtitle, size = 12.5.sp, color = Pata.colors.soft, lines = 1)
             }
             actions()
@@ -211,11 +220,11 @@ fun MainButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? =
 fun SoftButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier.clip(RoundedCornerShape(6.dp)).background(Pata.colors.raised)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 34.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 34.dp).padding(horizontal = if (tight()) 6.dp else 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp).size(18.dp), tint = Pata.colors.accentText)
-        Label(text, size = 14.sp, lines = 1, color = if (enabled) Pata.colors.text else Pata.colors.faint)
+        Label(text, size = 14.sp, lines = 1, fit = true, color = if (enabled) Pata.colors.text else Pata.colors.faint)
     }
 }
 
@@ -225,11 +234,11 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: I
     Row(
         modifier.clip(CircleShape).background(if (selected) c.accent.copy(alpha = 0.18f) else c.raised.copy(alpha = if (c.dark) 0.6f else 1f))
             .border(BorderStroke(1.dp, if (selected) c.accent else Color.Transparent), CircleShape)
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = if (tight()) 11.dp else 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp).size(17.dp), tint = if (selected) c.accentText else c.soft)
-        Label(text, size = 13.5.sp, color = if (selected) c.accentText else c.text, lines = 1)
+        Label(text, size = 13.5.sp, color = if (selected) c.accentText else c.text, lines = 1, fit = true)
     }
 }
 

@@ -163,9 +163,10 @@ fun WatermarkScreen(docId: String, pageId: String?) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Chip("All over", tiled) { tiled = true }
-                Chip("Once", !tiled) { tiled = false }
-                Box(Modifier.weight(1f))
+                Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+                    Chip("All over", tiled) { tiled = true }
+                    Chip("Once", !tiled) { tiled = false }
+                }
                 ColorDots(listOf(InkBlack, InkBlue, InkRed), color) { color = it }
             }
             Knob("Size", size, 0.03f..0.18f, { "${(it * 100).roundToInt()}" }) { size = it }

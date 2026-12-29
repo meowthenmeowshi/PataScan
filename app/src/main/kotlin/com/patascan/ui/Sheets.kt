@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -191,9 +192,9 @@ private fun OutcomeSheet(outcome: Outcome, onClose: () -> Unit) {
             Label(outcome.title, Modifier.padding(top = 8.dp), size = 19.sp, weight = FontWeight.Medium)
             Label(if (outcome.files.size == 1) outcome.files[0].name else "${outcome.files[0].name} and ${outcome.files.size - 1} more", Modifier.padding(top = 4.dp), size = 14.5.sp, color = c.soft, lines = 2, align = TextAlign.Center)
             Label(outcome.note ?: Sizes.text(outcome.bytes), Modifier.padding(top = 2.dp), size = 14.sp, color = c.soft, align = TextAlign.Center)
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp)) {
                 Round(Icons.Rounded.Share, "Share") { go.quietly { phone.share(go.activity, outcome) } }
-                Round(if (saved != null) Icons.Rounded.CheckCircle else Icons.Rounded.SaveAlt, if (saved != null) "Saved" else "Save to phone") {
+                Round(if (saved != null) Icons.Rounded.CheckCircle else Icons.Rounded.SaveAlt, if (saved != null) "Saved" else "Save to phone", 1.25f) {
                     if (saved == null) if (phone.needsPermission) askWrite.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) else save()
                 }
                 Round(Icons.AutoMirrored.Rounded.OpenInNew, "Open") { go.quietly { phone.open(go.activity, outcome) } }
@@ -207,5 +208,5 @@ private fun OutcomeSheet(outcome: Outcome, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) =
-    ToolButton(null, label, Modifier.widthIn(min = 76.dp, max = 96.dp), circle = 52.dp, icon = { Icon(icon, null, Modifier.size(25.dp), tint = Pata.colors.accentText) }, onClick = onClick)
+private fun RowScope.Round(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, share: Float = 1f, onClick: () -> Unit) =
+    ToolButton(null, label, Modifier.weight(share), circle = 52.dp, icon = { Icon(icon, null, Modifier.size(25.dp), tint = Pata.colors.accentText) }, onClick = onClick)

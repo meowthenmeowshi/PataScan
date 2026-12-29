@@ -273,9 +273,9 @@ private fun MoreSheet(doc: Doc, onClose: () -> Unit, onRename: () -> Unit, onMov
 
 // ---- one page at a time --------------------------------------------------------------------
 
-/** With a [tool] that works on a single page, the page for it is chosen here. */
+/** When a tool that works on a single page was [asked] for, the page for it is chosen here. */
 @Composable
-fun PageScreen(docId: String, start: Int, tool: Tool? = null) {
+fun PageScreen(docId: String, start: Int, asked: Tool? = null) {
     val go = LocalGo.current
     val graph = LocalGraph.current
     val shelf by graph.library.shelf.collectAsStateWithLifecycle()
@@ -289,6 +289,9 @@ fun PageScreen(docId: String, start: Int, tool: Tool? = null) {
     val page = doc.pages[pager.currentPage.coerceIn(0, doc.pages.lastIndex)]
     var deleting by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    // Coming back from the tool, this is an ordinary page again and shows the result.
+    var used by rememberSaveable { mutableStateOf(false) }
+    val tool = remember { asked.takeUnless { used } }
     var zoomed by remember { mutableStateOf(false) }
 
     Screen(
@@ -298,7 +301,10 @@ fun PageScreen(docId: String, start: Int, tool: Tool? = null) {
             if (tool != null) BottomBar {
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Label("Swipe to the page you want", size = 14.sp, color = Pata.colors.soft)
-                    MainButton("${tool.label} on this page", Modifier.fillMaxWidth().padding(top = 8.dp), icon = tool.icon) { go.use(tool, doc, listOf(page)) }
+                    MainButton("${tool.label} on this page", Modifier.fillMaxWidth().padding(top = 8.dp), icon = tool.icon) {
+                        used = true
+                        go.use(tool, doc, listOf(page))
+                    }
                 }
             } else BottomBar {
                 LongBar { each ->

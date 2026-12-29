@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +45,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -313,7 +316,9 @@ private fun ToolsTab(list: LazyListState, start: (Tool) -> Unit) {
         Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(c.sheet)) {
             val found = remember(query) { Tool.entries.filter { it.label.contains(query.trim(), true) || it.about.contains(query.trim(), true) } }
             if (query.isBlank()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                val tabs = rememberScrollState()
+                LaunchedEffect(shown) { tabs.animateScrollTo(tabs.maxValue * shown / (Section.entries.size - 1)) }
+                Row(Modifier.fillMaxWidth().horizontalScroll(tabs).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Section.entries.forEachIndexed { i, s ->
                         val on = i == shown
                         Column(

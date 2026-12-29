@@ -107,7 +107,7 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                     }
                     Column(Modifier.padding(start = 9.dp)) {
                         Label(Sizes.text(bytes), size = 15.sp, weight = FontWeight.Medium, lines = 1)
-                        Label("saved on phone", size = 11.5.sp, color = c.soft, lines = 1)
+                        Label("saved on phone", size = 11.5.sp, color = c.soft, lines = 1, fit = true)
                     }
                 }
                 SearchDoor(Modifier.weight(0.54f)) { go.show(SearchRoute) }
@@ -179,7 +179,7 @@ private fun RowScope.BigDoor(icon: ImageVector, label: String, tint: Color, enab
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(32.dp), tint = tint)
-        Label(label, Modifier.padding(top = 6.dp), size = 13.5.sp, lines = 1)
+        Label(label, Modifier.padding(top = 6.dp), size = 13.5.sp, lines = 1, fit = true)
     }
 }
 

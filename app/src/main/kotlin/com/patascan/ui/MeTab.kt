@@ -142,8 +142,8 @@ private fun StoredCard(shelf: Shelf) {
 
 @Composable
 private fun RowScope.Figure(value: String, label: String) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-    Label(value, size = 19.sp, weight = FontWeight.Medium, color = Pata.colors.accentText, lines = 1)
-    Label(label, Modifier.padding(top = 2.dp), size = 13.sp, color = Pata.colors.soft, lines = 1)
+    Label(value, size = 19.sp, weight = FontWeight.Medium, color = Pata.colors.accentText, lines = 1, fit = true)
+    Label(label, Modifier.padding(horizontal = 4.dp).padding(top = 2.dp), size = 13.sp, color = Pata.colors.soft, lines = 1, fit = true)
 }
 
 // ---- Credits -------------------------------------------------------------------------------

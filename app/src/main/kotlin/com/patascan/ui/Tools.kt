@@ -133,6 +133,6 @@ fun ToolButton(
                 .then(if (outlined) Modifier.border(1.dp, c.line, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) { icon(circle * 0.52f) }
-        Label(label, Modifier.padding(top = 7.dp), size = 13.sp, align = TextAlign.Center, lines = 2, lineHeight = 15.5.sp)
+        Label(label, Modifier.padding(top = 7.dp), size = 13.sp, align = TextAlign.Center, lines = if (' ' in label) 2 else 1, lineHeight = 15.5.sp, fit = true)
     }
 }
