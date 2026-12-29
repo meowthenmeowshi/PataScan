@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -121,7 +122,7 @@ fun MainScreen() {
                 tab == Tab.TOOLS -> ToolsTab(toolsList, ::start)
                 else -> MeTab(now)
             }
-            if (tab == Tab.HOME || tab == Tab.FILES) ScanButton(Modifier.align(Alignment.BottomEnd)) { go.scan() }
+            if ((tab == Tab.HOME || tab == Tab.FILES) && !ticks.active) ScanButton(Modifier.align(Alignment.BottomEnd)) { go.scan() }
         }
         if (ticks.active && now != null) PickedBar(now, ticks.ids, ticks::clear) else {
             BottomTabs(tab) {
@@ -175,7 +176,7 @@ private fun HomeTab(shelf: Shelf, ticks: Ticks, start: (Tool) -> Unit, onAll: ()
 
     Column(Modifier.fillMaxSize()) {
         if (ticks.active) {
-            PickedHeader(ticks.ids.size, recents.size, { ticks.ids = if (ticks.ids.size == recents.size) emptySet() else recents.mapTo(HashSet()) { it.id } }, ticks::clear)
+            PickedHeader(ticks.ids.size, recents.size, { ticks.ids = if (ticks.ids.size == recents.size) emptySet() else recents.mapTo(HashSet()) { it.id } }, ticks::clear, height = 62.dp)
         } else {
             HomeBar()
         }
@@ -222,11 +223,13 @@ private fun HomeTab(shelf: Shelf, ticks: Ticks, start: (Tool) -> Unit, onAll: ()
                 val first = doc === recents.firstOrNull()
                 Column(Modifier.animateItem()) {
                     DocRow(doc, doc.id in ticks.ids, ticks.active, { ticks.flip(doc.id) }, { go.open(doc.id) })
-                    if (first && !ticks.active) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            SoftButton("Share", Modifier.weight(1f)) { go.ask = Ask(Ask.Kind.SHARE, doc, doc.pages) }
-                            SoftButton("To Word", Modifier.weight(1f), Icons.Rounded.AutoAwesome) { go.use(Tool.TO_WORD, doc) }
-                            SoftButton("View", Modifier.weight(1f)) { go.show(PageRoute(doc.id, 0)) }
+                    if (first) {
+                        // Only paler while documents are ticked, so that the rows below stay where they are.
+                        val free = !ticks.active
+                        Row(Modifier.fillMaxWidth().alpha(if (free) 1f else 0.35f).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            SoftButton("Share", Modifier.weight(1f), enabled = free) { go.ask = Ask(Ask.Kind.SHARE, doc, doc.pages) }
+                            SoftButton("To Word", Modifier.weight(1f), Icons.Rounded.AutoAwesome, free) { go.use(Tool.TO_WORD, doc) }
+                            SoftButton("View", Modifier.weight(1f), enabled = free) { go.show(PageRoute(doc.id, 0)) }
                         }
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).height(0.8.dp).background(c.line))
                     }
@@ -279,7 +282,7 @@ private fun DraftNotice(pages: Int) {
             Label("Unsaved scan", size = 15.sp, weight = FontWeight.Medium)
             Label("${pagesText(pages)} waiting to be saved", size = 13.sp, color = Pata.colors.soft)
         }
-        SoftButton("Continue") { go.show(ReviewRoute) }
+        SoftButton("Continue", onClick = go::resume)
     }
 }
 

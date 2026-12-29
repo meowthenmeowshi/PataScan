@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.patascan.data.Doc
@@ -68,6 +69,9 @@ fun List<Doc>.sortedFor(by: SortBy): List<Doc> = when (by) {
     SortBy.NAME -> sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 }
 
+/** The time that belongs to an order: of the last change, or of the making. */
+fun Doc.timeFor(by: SortBy) = if (by == SortBy.CHANGED) modified else created
+
 /** Date and time the way this phone writes them. */
 @Composable
 fun whenText(time: Long): String {
@@ -80,7 +84,7 @@ fun whenText(time: Long): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DocRow(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, checkbox: Boolean = true) {
+fun DocRow(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, checkbox: Boolean = true, time: Long = doc.modified) {
     val c = Pata.colors
     Row(
         modifier.fillMaxWidth()
@@ -92,7 +96,7 @@ fun DocRow(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onOp
         Column(Modifier.weight(1f).padding(start = 13.dp)) {
             Label(doc.title, size = 16.5.sp, lines = 1)
             Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(whenText(doc.created), size = 13.sp, color = c.soft, lines = 1)
+                Label(whenText(time), size = 13.sp, color = c.soft, lines = 1)
                 Box(Modifier.padding(horizontal = 9.dp).size(1.dp, 11.dp).background(c.faint))
                 Icon(Icons.Rounded.AutoAwesomeMotion, null, Modifier.size(13.dp), tint = c.soft)
                 Label("${doc.pages.size}", Modifier.padding(start = 3.dp).semantics { contentDescription = pagesText(doc.pages.size) }, size = 13.sp, color = c.soft)
@@ -128,7 +132,7 @@ fun DocThumb(doc: Doc, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DocTile(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun DocTile(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier, time: Long = doc.modified) {
     val c = Pata.colors
     Column(modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = { if (picking) onPick() else onOpen() }, onLongClick = onPick, onLongClickLabel = "Select").padding(6.dp)) {
         Box {
@@ -141,7 +145,7 @@ fun DocTile(doc: Doc, picked: Boolean, picking: Boolean, onPick: () -> Unit, onO
             }
         }
         Label(doc.title, Modifier.padding(top = 6.dp), size = 14.sp, lines = 1)
-        Label("${whenText(doc.created).substringBefore(' ')} · ${pagesText(doc.pages.size)}", size = 12.sp, color = c.soft, lines = 1)
+        Label("${whenText(time).substringBefore(' ')} · ${pagesText(doc.pages.size)}", size = 12.sp, color = c.soft, lines = 1)
     }
 }
 
@@ -224,8 +228,8 @@ fun MoveSheet(shelf: Shelf, docs: List<Doc>, onClose: () -> Unit, onDone: () -> 
 
 /** The header shown while documents are ticked. */
 @Composable
-fun PickedHeader(count: Int, all: Int, onAll: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, more: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().background(Pata.colors.ground).statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun PickedHeader(count: Int, all: Int, onAll: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, height: Dp = 56.dp, more: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth().background(Pata.colors.ground).statusBarsPadding().heightIn(min = height).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconAction(Icons.Rounded.Close, "Stop selecting", onClick = onClose)
         Label("$count selected", Modifier.weight(1f).padding(start = 4.dp), size = 18.sp, weight = FontWeight.Medium)
         more()

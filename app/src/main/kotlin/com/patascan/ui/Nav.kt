@@ -112,6 +112,12 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
         if (!nav.popBackStack(ReviewRoute, inclusive = false)) nav.navigate(ReviewRoute) { popUpTo<CameraRoute> { inclusive = true } }
     }
 
+    /** Back to the unsaved scan. An ID photo goes on where it is cut to size. */
+    fun resume() {
+        val photo = graph.library.shelf.value?.draft?.takeIf { it.mode == ScanMode.ID_PHOTO }?.pages?.firstOrNull()
+        show(if (photo != null) IdPhotoRoute(photo.id) else ReviewRoute)
+    }
+
     fun open(doc: String) = show(DocRoute(doc))
 
     /** Starts a tool that was chosen without a document, asking for one where it needs it. */

@@ -3,6 +3,9 @@ package com.patascan
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -73,9 +76,11 @@ class ScreensTest {
         graph.prefs.change { it.copy(theme = mode) }
         see("Notice for the monthly meeting")
         shot("home")
+        tick("Tax receipt 2026", watch = "Stock register")
         tab("Files")
         see("Office letters")
         shot("files")
+        tick("Tax receipt 2026", watch = "Notice for the monthly meeting")
         tab("Tools")
         shot("tools")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Scan Code"))
@@ -187,6 +192,28 @@ class ScreensTest {
         shot("result")
     }
 
+    /** An ID photo that was left halfway goes on where it is cut to size, not among scanned pages. */
+    @Test
+    fun idPhotoGoesOn() {
+        theme = "idphoto"
+        val photos = File(rule.activity.cacheDir, "in").apply { mkdirs() }
+        runBlocking {
+            graph.studio.openDraft(ScanMode.ID_PHOTO, null, null)
+            graph.studio.addPhoto(Samples.file(Samples.photo(Samples.letter("Face")), photos, "a.jpg"))
+            graph.studio.settled()
+        }
+        press("Continue")
+        see("ID Photo Maker")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Next") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        shot("place")
+        press("Next")
+        see("PDF to print")
+        shot("sheet")
+        back()
+        back()
+        rule.waitUntil(5_000) { graph.library.shelf.value!!.draft == null }
+    }
+
     /** Another app hands over pictures: they must end up on the review page, ready to be saved. */
     @Test
     fun shared() {
@@ -248,6 +275,17 @@ class ScreensTest {
         shot("saved")
         assertEquals(2, graph.library.shelf.value!!.docs.maxBy { it.created }.pages.size)
         assertEquals(null, graph.library.shelf.value!!.draft)
+    }
+
+    /** Ticks a document. The list has to stay where it is, or the next tick lands on another document. */
+    private fun tick(title: String, watch: String) {
+        fun place() = rule.onAllNodesWithText(watch).onFirst().fetchSemanticsNode().positionInRoot.y
+        val before = place()
+        rule.onNode(SemanticsMatcher("the box of $title") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Select $title" }).performClick()
+        see("1 selected")
+        rule.waitForIdle()
+        assertEquals(before, place(), 1f)
+        back()
     }
 
     private fun point(label: String) {

@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,11 +112,12 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                 }
                 SearchDoor(Modifier.weight(0.54f)) { go.show(SearchRoute) }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigDoor(Icons.AutoMirrored.Rounded.DriveFileMove, "Import Files", Color(0xFF4F7DF0), onClick = pickers.files)
-                BigDoor(Icons.Rounded.Image, "Import Images", Color(0xFF45B394), onClick = pickers.images)
-                BigDoor(Icons.Rounded.CreateNewFolder, "Create Folder", Color(0xFF4F7DF0)) { naming = true }
-            }
+        }
+        // These stay, only paler, while documents are ticked: the list must not jump away under the finger.
+        if (folder == null) Row(Modifier.fillMaxWidth().alpha(if (active) 0.35f else 1f).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigDoor(Icons.AutoMirrored.Rounded.DriveFileMove, "Import Files", Color(0xFF4F7DF0), !active, pickers.files)
+            BigDoor(Icons.Rounded.Image, "Import Images", Color(0xFF45B394), !active, pickers.images)
+            BigDoor(Icons.Rounded.CreateNewFolder, "Create Folder", Color(0xFF4F7DF0), !active) { naming = true }
         }
 
         LazyVerticalGrid(
@@ -159,8 +161,8 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                 )
             }
             items(docs, key = { it.id }) { d ->
-                if (settings.grid) DocTile(d, d.id in ticks.ids, active, { ticks.flip(d.id) }, { go.open(d.id) }, Modifier.animateItem())
-                else DocRow(d, d.id in ticks.ids, active, { ticks.flip(d.id) }, { go.open(d.id) }, Modifier.animateItem())
+                if (settings.grid) DocTile(d, d.id in ticks.ids, active, { ticks.flip(d.id) }, { go.open(d.id) }, Modifier.animateItem(), time = d.timeFor(settings.sort))
+                else DocRow(d, d.id in ticks.ids, active, { ticks.flip(d.id) }, { go.open(d.id) }, Modifier.animateItem(), time = d.timeFor(settings.sort))
             }
         }
     }
@@ -171,9 +173,9 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
 }
 
 @Composable
-private fun RowScope.BigDoor(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+private fun RowScope.BigDoor(icon: ImageVector, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Pata.colors.sheet).clickable(role = Role.Button, onClick = onClick).heightIn(min = 82.dp).padding(horizontal = 4.dp, vertical = 12.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(Pata.colors.sheet).clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 82.dp).padding(horizontal = 4.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(32.dp), tint = tint)

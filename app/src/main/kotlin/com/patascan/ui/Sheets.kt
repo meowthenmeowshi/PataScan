@@ -83,7 +83,7 @@ fun Overlays() {
                 }
             },
             onClose = { go.unfinished = null },
-        ) { go.show(ReviewRoute) }
+        ) { go.resume() }
     }
     outcome?.let { OutcomeSheet(it) { jobs.outcome.value = null } }
     running?.let { r ->

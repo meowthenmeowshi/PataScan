@@ -121,11 +121,11 @@ fun PickScreen(tool: Tool) {
                 if (several) {
                     val at = order.indexOf(d.id)
                     Box {
-                        DocRow(d, at >= 0, picking = true, onPick = { if (at >= 0) order.remove(d.id) else order += d.id }, onOpen = {})
+                        DocRow(d, at >= 0, picking = true, onPick = { if (at >= 0) order.remove(d.id) else order += d.id }, onOpen = {}, time = d.timeFor(settings.sort))
                         if (at >= 0) Label("${at + 1}", Modifier.align(Alignment.CenterEnd).padding(end = 48.dp), size = 15.sp, color = Pata.colors.accentText)
                     }
                 } else {
-                    DocRow(d, picked = false, picking = false, onPick = { use(d) }, onOpen = { use(d) }, checkbox = false)
+                    DocRow(d, picked = false, picking = false, onPick = { use(d) }, onOpen = { use(d) }, checkbox = false, time = d.timeFor(settings.sort))
                 }
             }
             item { Box(Modifier.height(24.dp)) }
