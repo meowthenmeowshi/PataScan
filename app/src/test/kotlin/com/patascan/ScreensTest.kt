@@ -1,0 +1,251 @@
+package com.patascan
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import android.view.inspector.WindowInspector
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.patascan.data.ScanMode
+import com.patascan.data.ThemeMode
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Walks through the app the way a person would and keeps a picture of every screen in build/screens. */
+@RunWith(AndroidJUnit4::class)
+class ScreensTest {
+
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val graph get() = (rule.activity.application as PataScanApp).graph
+    private val shots = File("build/screens").apply { mkdirs() }
+    private var theme = "light"
+
+    @Before
+    fun fill() = runBlocking {
+        graph.library.ready()
+        val s = graph.studio
+        val l = graph.library
+        val folder = l.createFolder("Office letters")
+        l.createDoc("Notice for the monthly meeting", listOf(s.pageFrom(Samples.letter("Notice")), s.pageFrom(Samples.letter("Second page", 11)), s.pageFrom(Samples.table())))
+        l.createDoc("Stock register", listOf(s.pageFrom(Samples.table())), folder = folder.id)
+        l.createDoc("Tax receipt 2026", listOf(s.pageFrom(Samples.letter("Tax receipt", 9))), pdf = true)
+        val gone = l.createDoc("Old draft", listOf(s.pageFrom(Samples.letter("Old", 4))))
+        l.toTrash(setOf(gone.id))
+        Unit
+    }
+
+    @Test
+    fun light() = walk(ThemeMode.LIGHT)
+
+    @Test
+    fun dark() = walk(ThemeMode.DARK)
+
+    private fun walk(mode: ThemeMode) {
+        theme = mode.name.lowercase()
+        graph.prefs.change { it.copy(theme = mode) }
+        see("Notice for the monthly meeting")
+        shot("home")
+        tab("Files")
+        see("Office letters")
+        shot("files")
+        tab("Tools")
+        shot("tools")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Scan Code"))
+        shot("tools2")
+        tab("Me")
+        shot("me")
+        // Only the space in use is shown, never a limit.
+        for (never in listOf("used of", " GB", "Drive")) rule.onAllNodes(hasText(never, substring = true)).assertCountEquals(0)
+
+        for ((row, name) in listOf("Credits" to "credits", "Scan" to "scan_settings", "Help" to "help", "About" to "about", "Manage Documents" to "manage")) {
+            press(row)
+            shot(name)
+            if (name == "manage") {
+                press("Recently deleted")
+                shot("trash")
+                back()
+            }
+            back()
+        }
+
+        tab("Home")
+        tap("Notice for the monthly meeting")
+        shot("document")
+        point("Share")
+        shot("share")
+        back()
+        point("Select pages")
+        shot("choosing")
+        back()
+        press("More")
+        shot("more")
+        back()
+        press("View")
+        see("Page 1 of 3")
+        shot("page")
+        press("Crop")
+        shot("crop")
+        back()
+        press("Filter")
+        shot("filter")
+        back()
+        press("Sign")
+        shot("sign_pad")
+        rule.onNodeWithContentDescription("Signing area").performTouchInput {
+            swipe(percentOffset(0.15f, 0.6f), percentOffset(0.45f, 0.25f), 300)
+            swipe(percentOffset(0.45f, 0.25f), percentOffset(0.55f, 0.7f), 300)
+            swipe(percentOffset(0.55f, 0.7f), percentOffset(0.88f, 0.35f), 300)
+        }
+        rule.waitForIdle()
+        shot("sign_drawn")
+        press("Use")
+        press("Date")
+        shot("sign")
+        press("Done")
+        gone("Done")
+        see("Undo marks")
+        shot("signed")
+        press("Erase")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("The page. Wipe", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("The page. Wipe", substring = true)).performTouchInput { swipe(percentOffset(0.2f, 0.3f), percentOffset(0.8f, 0.3f), 300) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Done") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        shot("erase")
+        press("Done")
+        gone("Done")
+        press("Marks")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Done") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        shot("ink")
+        back()
+        press("Watermark")
+        rule.onNode(hasSetTextAction()).performTextInput("Office copy")
+        shot("watermark")
+        press("Done")
+        gone("Done")
+        shot("page_marked")
+        press("Undo marks")
+        shot("undo_marks")
+        press("Remove marks")
+        gone("Undo marks")
+        shot("page_clean")
+    }
+
+    /** A scan from the photo to the saved document, with the page found and straightened on the way. */
+    @Test
+    fun scan() {
+        theme = "scan"
+        val photos = File(rule.activity.cacheDir, "in").apply { mkdirs() }
+        runBlocking {
+            graph.studio.openDraft(ScanMode.DOCUMENT, null, null)
+            graph.studio.addPhoto(Samples.file(Samples.photo(Samples.letter("Office order")), photos, "a.jpg"))
+            graph.studio.addPhoto(Samples.file(Samples.photo(Samples.table()), photos, "b.jpg"))
+            graph.studio.settled()
+        }
+        rule.onNode(hasText("Unsaved scan", substring = true)).assertExists()
+        shot("notice")
+        press("Continue")
+        shot("review")
+        val pages = graph.library.shelf.value!!.draft!!.pages
+        assertEquals(2, pages.size)
+        for (p in pages) {
+            val real = Samples.corners()
+            p.quad!!.corners.forEachIndexed { i, c ->
+                assertEquals(real[i * 2] / 1500, c.x, 0.006f)
+                assertEquals(real[i * 2 + 1] / 2000, c.y, 0.006f)
+            }
+            // Upright, and with the shape of a sheet of A4.
+            assertEquals(1.414f, p.height.toFloat() / p.width, 0.04f)
+        }
+        press("Crop")
+        shot("crop")
+        back()
+        press("Filter")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().size == 1 && rule.onAllNodesWithText("Magic").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("B&W"))
+        press("B&W")
+        Thread.sleep(600)
+        shot("filter")
+        press("Done")
+        gone("Done")
+        press("Save")
+        see("Add pages")
+        shot("saved")
+        assertEquals(2, graph.library.shelf.value!!.docs.maxBy { it.created }.pages.size)
+        assertEquals(null, graph.library.shelf.value!!.draft)
+    }
+
+    private fun point(label: String) {
+        rule.onAllNodes(hasContentDescription(label) and hasClickAction()).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun gone(text: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
+        rule.waitForIdle()
+    }
+
+    private fun press(row: String) {
+        rule.onAllNodes(hasText(row) and hasClickAction()).onFirst().let { runCatching { it.performScrollTo() }; it.performClick() }
+        rule.waitForIdle()
+    }
+
+    private fun tab(name: String) {
+        rule.onAllNodes(hasText(name) and hasClickAction()).onLast().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun tap(text: String) {
+        rule.onAllNodesWithText(text).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun back() {
+        Espresso.pressBack()
+        rule.waitForIdle()
+    }
+
+    private fun see(text: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Draws the window, and any sheet or dialog lying over it, into one picture. */
+    private fun shot(name: String) {
+        Thread.sleep(250)
+        rule.waitForIdle()
+        rule.runOnUiThread {
+            val views = WindowInspector.getGlobalWindowViews()
+            val first = views.first()
+            val b = Bitmap.createBitmap(first.width, first.height, Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            for (v in views) if (v.width > 0) {
+                val at = IntArray(2).also { v.getLocationOnScreen(it) }
+                c.save()
+                c.translate(at[0].toFloat(), at[1].toFloat())
+                v.draw(c)
+                c.restore()
+            }
+            File(shots, "${theme}_$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+}

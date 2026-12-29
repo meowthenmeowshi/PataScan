@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="scan" android:icon="@drawable/shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan" android:shortcutLongLabel="@string/shortcut_scan">
+        <intent android:action="com.patascan.SCAN" android:targetPackage="com.patascan.offline" android:targetClass="com.patascan.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="id" android:icon="@drawable/shortcut_id"
+        android:shortcutShortLabel="@string/shortcut_id" android:shortcutLongLabel="@string/shortcut_id">
+        <intent android:action="com.patascan.SCAN_ID" android:targetPackage="com.patascan.offline" android:targetClass="com.patascan.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="text" android:icon="@drawable/shortcut_text"
+        android:shortcutShortLabel="@string/shortcut_text" android:shortcutLongLabel="@string/shortcut_text">
+        <intent android:action="com.patascan.SCAN_TEXT" android:targetPackage="com.patascan.offline" android:targetClass="com.patascan.MainActivity" />
+    </shortcut>
+</shortcuts>
