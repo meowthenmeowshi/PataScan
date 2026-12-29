@@ -177,9 +177,9 @@ fun PickedBar(shelf: Shelf, picked: Set<String>, onDone: () -> Unit) {
             go.merge(docs)
             onDone()
         }
-        BarItem(Icons.AutoMirrored.Rounded.DriveFileMove, "Move") { moving = true }
+        BarItem(Icons.AutoMirrored.Rounded.DriveFileMove, "Move", enabled = docs.isNotEmpty()) { moving = true }
         BarItem(Icons.Rounded.DriveFileRenameOutline, "Rename", enabled = docs.size == 1) { renaming = true }
-        BarItem(Icons.Rounded.Delete, "Delete", tint = Pata.colors.danger) { go.trash(docs.mapTo(HashSet()) { it.id }, onDone) }
+        BarItem(Icons.Rounded.Delete, "Delete", tint = Pata.colors.danger, enabled = docs.isNotEmpty()) { go.trash(docs.mapTo(HashSet()) { it.id }, onDone) }
     }
     if (renaming && docs.size == 1) AskText("Rename", docs[0].title, onClose = { renaming = false }) { name ->
         go.quietly { go.graph.library.rename(docs[0].id, name) }
@@ -234,14 +234,20 @@ fun PickedHeader(count: Int, all: Int, onAll: () -> Unit, onClose: () -> Unit, m
 }
 
 /** Ticked documents, kept while the screen is turned or left for a moment. */
-class Ticks(initial: Set<String>) {
+class Ticks(initial: Set<String>, choosing: Boolean = false) {
     var ids by mutableStateOf(initial)
-    val active get() = ids.isNotEmpty()
+
+    /** Set while choosing was asked for, even before anything is ticked. */
+    var choosing by mutableStateOf(choosing)
+    val active get() = choosing || ids.isNotEmpty()
     fun flip(id: String) { ids = if (id in ids) ids - id else ids + id }
-    fun clear() { ids = emptySet() }
+    fun clear() {
+        choosing = false
+        ids = emptySet()
+    }
 
     companion object {
-        val Saver = androidx.compose.runtime.saveable.listSaver<Ticks, String>({ it.ids.toList() }, { Ticks(it.toSet()) })
+        val Saver = androidx.compose.runtime.saveable.listSaver<Ticks, String>({ listOf(it.choosing.toString()) + it.ids }, { Ticks(it.drop(1).toSet(), it[0].toBoolean()) })
     }
 }
 

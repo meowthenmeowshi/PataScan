@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
@@ -275,8 +273,9 @@ private fun MoreSheet(doc: Doc, onClose: () -> Unit, onRename: () -> Unit, onMov
 
 // ---- one page at a time --------------------------------------------------------------------
 
+/** With a [tool] that works on a single page, the page for it is chosen here. */
 @Composable
-fun PageScreen(docId: String, start: Int) {
+fun PageScreen(docId: String, start: Int, tool: Tool? = null) {
     val go = LocalGo.current
     val graph = LocalGraph.current
     val shelf by graph.library.shelf.collectAsStateWithLifecycle()
@@ -296,18 +295,23 @@ fun PageScreen(docId: String, start: Int) {
         doc.title, go::back, subtitle = "Page ${pager.currentPage + 1} of ${doc.pages.size}",
         actions = { IconAction(Icons.Rounded.Share, "Share this page", size = 22.dp) { go.ask = Ask(Ask.Kind.SHARE, doc, listOf(page)) } },
         bottom = {
-            BottomBar {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    BarItem(Icons.Rounded.Crop, "Crop") { go.show(EditRoute(page.id, 0)) }
-                    BarItem(Icons.Rounded.FilterVintage, "Filter") { go.show(EditRoute(page.id, 1)) }
-                    BarItem(Icons.Rounded.RotateRight, "Rotate") { go.graph.jobs.start("Turning the page") { graph.studio.turn(page) } }
-                    BarItem(Icons.AutoMirrored.Rounded.Notes, "Text") { go.show(TextRoute(doc.id, page.id)) }
-                    BarItem(Icons.Rounded.HistoryEdu, "Sign") { go.show(SignRoute(page.id)) }
-                    BarItem(Icons.Rounded.AutoFixNormal, "Erase") { go.show(EraseRoute(page.id)) }
-                    BarItem(Icons.Rounded.FormatColorReset, "Marks") { go.show(InkRoute(page.id)) }
-                    BarItem(Icons.Rounded.Approval, "Watermark") { go.show(WatermarkRoute(doc.id, page.id)) }
-                    if (page.marked) BarItem(Icons.Rounded.LayersClear, "Undo marks") { clearing = true }
-                    BarItem(Icons.Rounded.Delete, "Delete", tint = Pata.colors.danger) { deleting = true }
+            if (tool != null) BottomBar {
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Label("Swipe to the page you want", size = 14.sp, color = Pata.colors.soft)
+                    MainButton("${tool.label} on this page", Modifier.fillMaxWidth().padding(top = 8.dp), icon = tool.icon) { go.use(tool, doc, listOf(page)) }
+                }
+            } else BottomBar {
+                LongBar { each ->
+                    BarItem(Icons.Rounded.Crop, "Crop", each) { go.show(EditRoute(page.id, 0)) }
+                    BarItem(Icons.Rounded.FilterVintage, "Filter", each) { go.show(EditRoute(page.id, 1)) }
+                    BarItem(Icons.Rounded.RotateRight, "Rotate", each) { go.graph.jobs.start("Turning the page") { graph.studio.turn(page) } }
+                    BarItem(Icons.AutoMirrored.Rounded.Notes, "Text", each) { go.show(TextRoute(doc.id, page.id)) }
+                    BarItem(Icons.Rounded.HistoryEdu, "Sign", each) { go.show(SignRoute(page.id)) }
+                    BarItem(Icons.Rounded.AutoFixNormal, "Erase", each) { go.show(EraseRoute(page.id)) }
+                    BarItem(Icons.Rounded.FormatColorReset, "Marks", each) { go.show(InkRoute(page.id)) }
+                    BarItem(Icons.Rounded.Approval, "Watermark", each) { go.show(WatermarkRoute(doc.id, page.id)) }
+                    if (page.marked) BarItem(Icons.Rounded.LayersClear, "Undo marks", each) { clearing = true }
+                    BarItem(Icons.Rounded.Delete, "Delete", each, tint = Pata.colors.danger) { deleting = true }
                 }
             }
         },

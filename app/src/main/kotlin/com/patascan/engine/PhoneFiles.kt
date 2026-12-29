@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -27,6 +29,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.concurrent.thread
+import kotlin.math.max
 
 /** Handing files over: to the phone's own folders, to other apps, or to a printer. */
 class PhoneFiles(private val context: Context) {
@@ -92,17 +96,30 @@ class PhoneFiles(private val context: Context) {
         intent.putExtra(Intent.EXTRA_SUBJECT, outcome.files[0].nameWithoutExtension)
         intent.clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        from.startActivity(Intent.createChooser(intent, null))
+        from.startActivity(chooser(from, intent))
     }
 
     fun shareText(from: Activity, text: String) {
         from.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
     }
 
+    /** PataScan takes in pictures and PDF files itself. Offered here, it would only make a second copy of the document. */
+    private fun chooser(from: Activity, intent: Intent): Intent =
+        Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(from.componentName))
+
+    /** Shows the file in another app: the usual one, the only one, or the one that is chosen. */
     fun open(from: Activity, outcome: Outcome) {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri(outcome.files[0]), outcome.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val phone = from.packageManager
+        val others = phone.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo }.filter { it.packageName != from.packageName }
+        val usual = phone.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         try {
-            from.startActivity(intent)
+            when {
+                others.isEmpty() -> throw ActivityNotFoundException()
+                others.any { it.packageName == usual } -> from.startActivity(intent)
+                others.size == 1 -> from.startActivity(intent.setClassName(others[0].packageName, others[0].name))
+                else -> from.startActivity(chooser(from, intent))
+            }
         } catch (e: ActivityNotFoundException) {
             throw UserError("No app on this phone can open this kind of file. You can still save or share it.", e)
         }
@@ -110,7 +127,7 @@ class PhoneFiles(private val context: Context) {
 
     fun print(from: Activity, title: String, pdf: File, pages: Int) {
         val manager = from.getSystemService(PrintManager::class.java) ?: throw UserError("This phone cannot print.")
-        manager.print(title, PdfPrint(title, pdf, pages), PrintAttributes.Builder().build())
+        manager.print(title, PdfPrint(title, pdf, pages), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build())
     }
 
     private class PdfPrint(private val title: String, private val pdf: File, private val pages: Int) : PrintDocumentAdapter() {
@@ -121,11 +138,14 @@ class PhoneFiles(private val context: Context) {
         }
 
         override fun onWrite(range: Array<out PageRange>?, target: ParcelFileDescriptor, cancel: CancellationSignal?, callback: WriteResultCallback) {
-            try {
-                pdf.inputStream().use { from -> ParcelFileDescriptor.AutoCloseOutputStream(target).use { from.copyTo(it) } }
-                callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-            } catch (e: Exception) {
-                callback.onWriteFailed(e.message)
+            // This arrives on the main thread, and copying a long document takes a moment.
+            thread(name = "print") {
+                try {
+                    pdf.inputStream().use { from -> ParcelFileDescriptor.AutoCloseOutputStream(target).use { from.copyTo(it) } }
+                    if (cancel?.isCanceled == true) callback.onWriteCancelled() else callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                } catch (e: Exception) {
+                    callback.onWriteFailed(e.message)
+                }
             }
         }
     }
@@ -133,7 +153,7 @@ class PhoneFiles(private val context: Context) {
     // ---- picked files ----------------------------------------------------------------------
 
     class Picked(val uri: Uri, val name: String, val mime: String) {
-        val isPdf get() = mime == "application/pdf" || name.endsWith(".pdf", ignoreCase = true)
+        val isPdf get() = mime == PDF || name.endsWith(".pdf", ignoreCase = true)
         val title get() = name.substringBeforeLast('.').ifBlank { name }
     }
 
@@ -141,12 +161,28 @@ class PhoneFiles(private val context: Context) {
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull()
-        Picked(uri, name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "File", runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty())
+        val said = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        val known = said == PDF || said.startsWith("image/") || name?.endsWith(".pdf", ignoreCase = true) == true
+        Picked(uri, name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "File", if (known) said else kind(uri) ?: said)
     }
 
-    fun read(uri: Uri): InputStream = context.contentResolver.openInputStream(uri) ?: throw UserError("This file could not be opened.")
+    /** Some apps do not say what they hand over, so the beginning of the file has to tell. */
+    private fun kind(uri: Uri): String? {
+        val head = read(uri).use { from -> ByteArray(1024).let { it.copyOf(max(0, from.read(it))) } }
+        if (String(head, Charsets.ISO_8859_1).contains("%PDF-")) return PDF
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        read(uri).use { BitmapFactory.decodeStream(it, null, o) }
+        return o.outMimeType
+    }
+
+    fun read(uri: Uri): InputStream = try {
+        context.contentResolver.openInputStream(uri) ?: throw UserError("This file could not be opened.")
+    } catch (e: SecurityException) {
+        throw UserError("The other app did not allow PataScan to read this file.", e)
+    }
 
     companion object {
         const val FOLDER = "PataScan"
+        private const val PDF = "application/pdf"
     }
 }

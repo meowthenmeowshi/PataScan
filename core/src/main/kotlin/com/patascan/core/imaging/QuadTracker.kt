@@ -45,7 +45,8 @@ class QuadTracker {
         }
         shown = next
         recent.addLast(Seen(found, now))
-        while (recent.size > 1 && now - recent.first().at > WINDOW_MS) recent.removeFirst()
+        // A slow phone looks less often than the window is long, so the last few sightings always count.
+        while (recent.size > FEW && now - recent.first().at > WINDOW_MS) recent.removeFirst()
 
         taken?.let { if (it.meanCornerDistance(next) > MOVED) taken = null }
         if (taken != null || next.area() < MIN_AREA) return View(next, 0f, false)
@@ -79,6 +80,7 @@ class QuadTracker {
         const val HOLD_MS = 350L
         const val GONE_MS = 600L
         const val WINDOW_MS = 1400L
+        const val FEW = 3
         const val STILL_MS = 850L
     }
 }

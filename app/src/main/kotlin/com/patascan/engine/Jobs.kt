@@ -15,8 +15,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** Files that were made for the person: ready to share, to save on the phone or to open. */
-class Outcome(val title: String, val files: List<File>, val mime: String, val note: String? = null) {
+class Outcome(val title: String, val files: List<File>, val mime: String, val note: String? = null, val locked: Boolean = false) {
     val bytes: Long get() = files.sumOf { it.length() }
+
+    /** The phone's printing service takes a single PDF, and none that needs a password. */
+    val printable: Boolean get() = mime == "application/pdf" && files.size == 1 && !locked
 }
 
 class Message(val text: String, val action: String? = null, val onAction: () -> Unit = {})

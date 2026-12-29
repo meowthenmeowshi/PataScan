@@ -2,6 +2,7 @@ package com.patascan.ui
 
 import android.app.Activity
 import android.net.Uri
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +29,7 @@ import java.io.File
 @Serializable class CameraRoute(val mode: String, val into: String? = null, val folder: String? = null, val replace: String? = null)
 @Serializable object ReviewRoute
 @Serializable class DocRoute(val id: String, val choosing: Boolean = false)
-@Serializable class PageRoute(val doc: String, val index: Int)
+@Serializable class PageRoute(val doc: String, val index: Int, val tool: String? = null)
 @Serializable class EditRoute(val page: String, val tab: Int = 0)
 @Serializable class TextRoute(val doc: String, val page: String? = null)
 @Serializable class SignRoute(val page: String)
@@ -60,6 +61,9 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
 
     /** The scan that was asked for while another one is still unsaved. */
     var unfinished by mutableStateOf<CameraRoute?>(null)
+
+    /** Says at the bottom of the screen, or of the sheet that lies over it, how something went. */
+    val bar = SnackbarHostState()
 
     /** Counts the screens that are dark in either theme, such as the camera. */
     var darkScreens by mutableIntStateOf(0)
@@ -144,9 +148,9 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
             Tool.PRINT -> print(doc, pages)
             Tool.EXTRACT_TEXT -> show(TextRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
             Tool.WATERMARK -> show(WatermarkRoute(doc.id, if (pages.size == 1 && doc.pages.size > 1) first.id else null))
-            Tool.SIGN -> onOnePage(doc, pages) { show(SignRoute(it.id)) }
-            Tool.SMART_ERASE -> onOnePage(doc, pages) { show(EraseRoute(it.id)) }
-            Tool.ERASE_MARKS -> onOnePage(doc, pages) { show(InkRoute(it.id)) }
+            Tool.SIGN -> onOnePage(tool, doc, pages) { show(SignRoute(it.id)) }
+            Tool.SMART_ERASE -> onOnePage(tool, doc, pages) { show(EraseRoute(it.id)) }
+            Tool.ERASE_MARKS -> onOnePage(tool, doc, pages) { show(InkRoute(it.id)) }
             Tool.EXTRACT_PAGES -> show(DocRoute(doc.id, choosing = true))
             Tool.REORDER -> {
                 open(doc.id)
@@ -157,12 +161,8 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
     }
 
     /** With a single page the tool opens straight away; otherwise the page is chosen first. */
-    private fun onOnePage(doc: Doc, pages: List<Page>, then: (Page) -> Unit) {
-        if (pages.size == 1) then(pages[0]) else {
-            show(PageRoute(doc.id, 0))
-            say("Swipe to the page you want, then choose the tool below")
-        }
-    }
+    private fun onOnePage(tool: Tool, doc: Doc, pages: List<Page>, then: (Page) -> Unit) =
+        if (pages.size == 1) then(pages[0]) else show(PageRoute(doc.id, 0, tool.name))
 
     fun print(doc: Doc, pages: List<Page>) = graph.jobs.start("Getting ready to print") {
         val made = graph.exporter.pdf(doc.title, pages, this, paper = com.patascan.core.export.Paper.A4)
@@ -187,7 +187,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
     /** PDF files become documents at once. Pictures among the files go the way of [importImages]. */
     fun importFiles(uris: List<Uri>, folder: String? = null, then: (suspend (Doc) -> Unit)? = null) {
         if (uris.isEmpty()) return
-        scope.launch {
+        quietly {
             val picked = uris.map { graph.phone.describe(it) }
             val (pdfs, others) = picked.partition { it.isPdf }
             val pictures = others.filter { it.mime.startsWith("image/") }

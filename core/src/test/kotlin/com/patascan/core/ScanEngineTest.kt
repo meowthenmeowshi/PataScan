@@ -6,6 +6,7 @@ import com.patascan.core.imaging.Filters
 import com.patascan.core.imaging.Frame
 import com.patascan.core.imaging.InkColor
 import com.patascan.core.imaging.PageShape
+import com.patascan.core.imaging.Holding
 import com.patascan.core.imaging.Pt
 import com.patascan.core.imaging.Quad
 import com.patascan.core.imaging.QuadDetector
@@ -121,6 +122,49 @@ class ScanEngineTest {
         still = false
         for (i in 0 until 30) still = see(page).still || still
         assertTrue(still)
+    }
+
+    @Test
+    fun outlineTrackerWorksOnASlowPhone() {
+        val page = Quad(Pt(0.2f, 0.15f), Pt(0.8f, 0.15f), Pt(0.8f, 0.85f), Pt(0.2f, 0.85f))
+        val t = QuadTracker()
+        var now = 0L
+        fun see(q: Quad?): QuadTracker.View {
+            now += 2100
+            return t.update(q, now)
+        }
+        // One look every two seconds: a page that moves is not taken, one that stays is.
+        for (i in 0 until 8) assertTrue(!see(page.map { Pt(it.x + i * 0.03f, it.y) }).still)
+        assertTrue((0 until 4).any { see(page).still })
+        t.captured()
+        for (i in 0 until 6) assertTrue(!see(page).still)
+        see(null)
+        assertTrue((0 until 4).any { see(page).still })
+    }
+
+    @Test
+    fun aJerkOfTheHandDoesNotTurnThePage() {
+        val h = Holding()
+        var now = 1000L
+        fun hold(x: Float, y: Float, z: Float, ms: Long): Holding.Way {
+            val end = now + ms
+            while (now < end) {
+                now += 60
+                h.feel(x, y, z, now)
+            }
+            return h.way
+        }
+        assertEquals(Holding.Way.UPRIGHT, hold(0f, 9f, 4f, 1000))
+        // Above a desk, looking down: moved quickly to the side, shaken, and tilted a little.
+        assertEquals(Holding.Way.UPRIGHT, hold(0f, 1f, 9.7f, 1000))
+        assertEquals(Holding.Way.UPRIGHT, hold(8f, 1f, 9.7f, 300))
+        assertEquals(Holding.Way.UPRIGHT, hold(-8f, 1f, 9.7f, 300))
+        assertEquals(Holding.Way.UPRIGHT, hold(4f, 0f, 9f, 3000))
+        // Really held on its side, then pointed down: it stays that way.
+        assertEquals(Holding.Way.RIGHT_SIDE_UP, hold(9f, 0.5f, 3f, 1500))
+        assertEquals(Holding.Way.RIGHT_SIDE_UP, hold(1f, 0f, 9.7f, 2000))
+        assertEquals(Holding.Way.LEFT_SIDE_UP, hold(-7f, 1f, 6f, 1500))
+        assertEquals(Holding.Way.UPRIGHT, hold(0f, 7f, 7f, 1500))
     }
 
     @Test

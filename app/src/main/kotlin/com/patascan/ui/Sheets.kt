@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -188,15 +189,15 @@ private fun OutcomeSheet(outcome: Outcome, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Rounded.CheckCircle, null, Modifier.size(46.dp), tint = c.accent)
             Label(outcome.title, Modifier.padding(top = 8.dp), size = 19.sp, weight = FontWeight.Medium)
-            Label(if (outcome.files.size == 1) outcome.files[0].name else "${outcome.files[0].name} and ${outcome.files.size - 1} more", Modifier.padding(top = 4.dp), size = 14.5.sp, color = c.soft, lines = 2)
-            Label(outcome.note ?: Sizes.text(outcome.bytes), Modifier.padding(top = 2.dp), size = 14.sp, color = c.soft)
+            Label(if (outcome.files.size == 1) outcome.files[0].name else "${outcome.files[0].name} and ${outcome.files.size - 1} more", Modifier.padding(top = 4.dp), size = 14.5.sp, color = c.soft, lines = 2, align = TextAlign.Center)
+            Label(outcome.note ?: Sizes.text(outcome.bytes), Modifier.padding(top = 2.dp), size = 14.sp, color = c.soft, align = TextAlign.Center)
             Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Round(Icons.Rounded.Share, "Share") { go.quietly { phone.share(go.activity, outcome) } }
                 Round(if (saved != null) Icons.Rounded.CheckCircle else Icons.Rounded.SaveAlt, if (saved != null) "Saved" else "Save to phone") {
                     if (saved == null) if (phone.needsPermission) askWrite.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) else save()
                 }
                 Round(Icons.AutoMirrored.Rounded.OpenInNew, "Open") { go.quietly { phone.open(go.activity, outcome) } }
-                if (outcome.mime == "application/pdf" && outcome.files.size == 1) Round(Icons.Rounded.Print, "Print") {
+                if (outcome.printable) Round(Icons.Rounded.Print, "Print") {
                     go.quietly { phone.print(go.activity, outcome.files[0].nameWithoutExtension, outcome.files[0], android.print.PrintDocumentInfo.PAGE_COUNT_UNKNOWN) }
                 }
             }

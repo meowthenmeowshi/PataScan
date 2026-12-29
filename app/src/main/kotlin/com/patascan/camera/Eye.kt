@@ -1,8 +1,12 @@
 package com.patascan.camera
 
 import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.SystemClock
 import android.util.Size
-import android.view.OrientationEventListener
 import android.view.Surface
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
@@ -22,6 +26,7 @@ import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.patascan.core.imaging.Holding
 import com.patascan.data.FlashMode
 import com.patascan.engine.UserError
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,15 +59,28 @@ class Eye(private val context: Context) {
     val isOpen = MutableStateFlow(false)
 
     // The app itself stays upright, so a phone held sideways has to be noticed here.
-    private val tilt = object : OrientationEventListener(context) {
-        override fun onOrientationChanged(degrees: Int) {
-            capture?.targetRotation = when (degrees) {
-                in 0..30, in 330..359 -> Surface.ROTATION_0
-                in 60..120 -> Surface.ROTATION_270
-                in 240..300 -> Surface.ROTATION_90
-                else -> return
+    private val holding = Holding()
+    private val sensors = context.getSystemService(SensorManager::class.java)
+    private val tilt = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            val turned = when (holding.feel(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000)) {
+                Holding.Way.UPRIGHT -> Surface.ROTATION_0
+                Holding.Way.RIGHT_SIDE_UP -> Surface.ROTATION_90
+                Holding.Way.LEFT_SIDE_UP -> Surface.ROTATION_270
             }
+            capture?.let { if (it.targetRotation != turned) it.targetRotation = turned }
         }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
+
+    private fun feelTilt(on: Boolean) {
+        val s = sensors ?: return
+        s.unregisterListener(tilt)
+        if (!on) return
+        // The plain sensor will do, as Holding takes out the shaking; the gravity one keeps the gyroscope running.
+        val sensor = s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+        s.registerListener(tilt, sensor, SensorManager.SENSOR_DELAY_UI)
     }
 
     /**
@@ -95,7 +113,13 @@ class Eye(private val context: Context) {
         val frames = ImageAnalysis.Builder()
             .setResolutionSelector(shape().setResolutionStrategy(ResolutionStrategy(Size(frameSize, frameSize * 3 / 4), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-        frames.setAnalyzer(worker) { image -> image.use { runCatching { look(it) } } }
+        frames.setAnalyzer(worker) { image ->
+            val from = SystemClock.elapsedRealtime()
+            image.use { runCatching { look(it) } }
+            // Looking more often would only warm up the phone.
+            val rest = PAUSE_MS - (SystemClock.elapsedRealtime() - from)
+            if (rest > 0) runCatching { Thread.sleep(rest) }
+        }
         val still = if (!photos) null else ImageCapture.Builder().setResolutionSelector(shape().build())
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95).build()
         try {
@@ -107,10 +131,12 @@ class Eye(private val context: Context) {
             capture = still
             hasFlash.value = c.cameraInfo.hasFlashUnit()
             c.cameraInfo.cameraState.observe(owner) { state ->
-                isOpen.value = state.type == CameraState.Type.OPEN
+                val open = state.type == CameraState.Type.OPEN
+                // The sensor rests whenever the camera does, such as in the background.
+                if (open != isOpen.value) feelTilt(open)
+                isOpen.value = open
                 trouble.value = state.error?.let { explain(it.code) }
             }
-            if (tilt.canDetectOrientation()) tilt.enable()
         } catch (e: Exception) {
             android.util.Log.e("Eye", "Camera did not start", e)
             trouble.value = "The camera could not be started."
@@ -162,8 +188,12 @@ class Eye(private val context: Context) {
     }
 
     fun close() {
-        tilt.disable()
+        feelTilt(false)
         provider?.unbindAll()
         worker.shutdown()
+    }
+
+    private companion object {
+        const val PAUSE_MS = 70L
     }
 }

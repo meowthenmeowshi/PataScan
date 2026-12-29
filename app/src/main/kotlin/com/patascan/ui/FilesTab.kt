@@ -71,7 +71,6 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
     val graph = LocalGraph.current
     val settings by graph.prefs.settings.collectAsStateWithLifecycle()
     var show by rememberSaveable { mutableStateOf(Show.ALL) }
-    var picking by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -89,17 +88,12 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
         else -> everything.filter { d -> shelf.folders.none { it.id == d.folder } }
     }.sortedFor(settings.sort)
     val folders = if (folder == null && show == Show.ALL) shelf.folders.sortedBy { it.name.lowercase() } else emptyList()
-    val active = ticks.active || picking
-
-    fun stop() {
-        picking = false
-        ticks.clear()
-    }
-    BackHandler(active) { stop() }
+    val active = ticks.active
+    BackHandler(active) { ticks.clear() }
 
     Column(Modifier.fillMaxSize()) {
         if (active) {
-            PickedHeader(ticks.ids.size, docs.size, { ticks.ids = if (ticks.ids.size == docs.size) emptySet() else docs.mapTo(HashSet()) { it.id } }, ::stop)
+            PickedHeader(ticks.ids.size, docs.size, { ticks.ids = if (ticks.ids.size == docs.size) emptySet() else docs.mapTo(HashSet()) { it.id } }, ticks::clear)
         } else if (folder == null) {
             val bytes by graph.library.storedBytes.collectAsStateWithLifecycle()
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,7 +138,7 @@ fun FilesTab(shelf: Shelf, folder: String?, ticks: Ticks, pickers: Pickers) {
                     IconAction(if (settings.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (settings.grid) "Show as list" else "Show as grid", Modifier.size(42.dp), size = 21.dp) {
                         graph.prefs.change { it.copy(grid = !it.grid) }
                     }
-                    IconAction(Icons.Rounded.Checklist, "Select documents", Modifier.size(42.dp), size = 22.dp, enabled = docs.isNotEmpty()) { if (active) stop() else picking = true }
+                    IconAction(Icons.Rounded.Checklist, "Select documents", Modifier.size(42.dp), size = 22.dp, enabled = docs.isNotEmpty()) { if (active) ticks.clear() else ticks.choosing = true }
                 }
             }
             if (folder == null && show == Show.ALL) item(key = SIGNED, span = { GridItemSpan(maxLineSpan) }) {

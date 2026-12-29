@@ -49,6 +49,7 @@ class ScreensTest {
 
     @Before
     fun fill() = runBlocking {
+        Samples.forgetFolders()
         graph.library.ready()
         val s = graph.studio
         val l = graph.library
@@ -100,12 +101,26 @@ class ScreensTest {
         shot("document")
         point("Share")
         shot("share")
+        press("PDF")
+        see("PDF is ready")
+        shot("ready")
+        // Only PataScan itself takes PDF files here. The message stands on the screen and also on the sheet, which hides the screen.
+        press("Open")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("No app on this phone", substring = true)).fetchSemanticsNodes().size == 2 }
+        shot("no_viewer")
         back()
         point("Select pages")
         shot("choosing")
         back()
         press("More")
         shot("more")
+        // A tool for a single page first asks which one.
+        press("Erase Marks")
+        see("Erase Marks on this page")
+        shot("which_page")
+        press("Erase Marks on this page")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Done") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        back()
         back()
         press("View")
         see("Page 1 of 3")

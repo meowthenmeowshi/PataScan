@@ -61,7 +61,7 @@ class Exporter(private val context: Context, private val library: Library, priva
         searchable: Boolean = false,
     ): Outcome = withContext(Dispatchers.IO) {
         val texts = when {
-            searchable -> reader.read(pages) { step.at(it * 0.8f, "Reading the text") }
+            searchable -> reader.read(pages) { step.at(it * 0.8f, reading(it, pages.size)) }
             else -> pages.map { library.reading(it) }
         }
         val dir = folder()
@@ -79,7 +79,7 @@ class Exporter(private val context: Context, private val library: Library, priva
             val before = pages.sumOf { library.picture(it).length() }
             "${Sizes.text(before)} before, ${Sizes.text(file.length())} now"
         }
-        Outcome(if (password == null) "PDF is ready" else "Locked PDF is ready", listOf(file), "application/pdf", note)
+        Outcome(if (password == null) "PDF is ready" else "Locked PDF is ready", listOf(file), "application/pdf", note, locked = password != null)
     }
 
     private fun squeezed(page: Page, squeeze: Squeeze): ByteArray {

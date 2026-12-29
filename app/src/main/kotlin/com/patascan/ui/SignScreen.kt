@@ -1,5 +1,6 @@
 package com.patascan.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
@@ -90,6 +91,7 @@ import com.patascan.engine.Images
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.PI
 import kotlin.math.abs
@@ -189,7 +191,7 @@ fun SignScreen(pageId: String) {
             BottomBar {
                 BarItem(Icons.Rounded.HistoryEdu, "Signature") { if (graph.signs.files.isEmpty()) drawing = true else picking = true }
                 BarItem(Icons.Rounded.TextFields, "Text") { typing = true }
-                BarItem(Icons.Rounded.CalendarToday, "Date") { put(textPicture(DateFormat.getDateFormat(context).format(Date()), InkBlue), false, 0.2f) }
+                BarItem(Icons.Rounded.CalendarToday, "Date") { put(textPicture(today(context), InkBlue), false, 0.2f) }
                 BarItem(Icons.Rounded.Delete, "Remove", enabled = chosen != null) {
                     marks.remove(chosen)
                     chosen = marks.lastOrNull()
@@ -504,4 +506,10 @@ private fun SignPad(onClose: () -> Unit, onDone: (Bitmap) -> Unit) {
             }
         }
     }
+}
+
+/** Today in the order the phone's language uses, with all four digits of the year, as on a signed paper. */
+private fun today(context: Context): String {
+    val locale = context.resources.configuration.locales[0]
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "ddMMyyyy"), locale).format(Date())
 }

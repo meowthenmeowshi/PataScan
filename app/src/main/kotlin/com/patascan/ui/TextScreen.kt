@@ -29,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +44,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.patascan.LocalGraph
 import com.patascan.data.ReadLanguage
-import kotlinx.coroutines.launch
+import com.patascan.engine.UserError
+
+/** Android passes at most about a megabyte from one app to another; longer texts travel as a file. */
+private const val HANDED_OVER = 150_000
 
 /** The text of a document, or of one page, ready to be corrected, copied or passed on. */
 @Composable
@@ -61,7 +63,6 @@ fun TextScreen(docId: String, pageId: String?) {
     val settings by graph.prefs.settings.collectAsStateWithLifecycle()
     val running by graph.jobs.running.collectAsStateWithLifecycle()
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val found = remember { mutableStateListOf<String>() }
     val texts = remember { mutableStateListOf<String>() }
     var languages by remember { mutableStateOf(false) }
@@ -77,6 +78,7 @@ fun TextScreen(docId: String, pageId: String?) {
     LaunchedEffect(Unit) { if (texts.isEmpty()) read(false) }
 
     fun whole() = texts.filter { it.isNotBlank() }.joinToString("\n\n").trim()
+    fun textFile(text: String) = graph.jobs.start("Making a text file") { graph.jobs.outcome.value = graph.exporter.text(doc.title, text) }
     val ready = texts.any { it.isNotBlank() }
 
     Screen(
@@ -84,12 +86,17 @@ fun TextScreen(docId: String, pageId: String?) {
         bottom = {
             BottomBar {
                 BarItem(Icons.Rounded.ContentCopy, "Copy", enabled = ready) {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", whole())))
+                    go.quietly {
+                        val text = whole()
+                        if (text.length > HANDED_OVER) throw UserError("This text is too long to copy at once. Save it as Word or TXT instead.")
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Text", text)))
                         go.say("Text copied")
                     }
                 }
-                BarItem(Icons.Rounded.Share, "Share", enabled = ready) { go.quietly { graph.phone.shareText(go.activity, whole()) } }
+                BarItem(Icons.Rounded.Share, "Share", enabled = ready) {
+                    val text = whole()
+                    if (text.length > HANDED_OVER) textFile(text) else go.quietly { graph.phone.shareText(go.activity, text) }
+                }
                 BarItem(Icons.Rounded.Description, "Word", enabled = ready) {
                     graph.jobs.start("Making a Word file") {
                         // Untouched text keeps its headings and tables.
@@ -97,7 +104,7 @@ fun TextScreen(docId: String, pageId: String?) {
                         else graph.exporter.wordFrom(doc.title, texts.toList())
                     }
                 }
-                BarItem(Icons.Rounded.TextSnippet, "TXT", enabled = ready) { graph.jobs.start("Making a text file") { graph.jobs.outcome.value = graph.exporter.text(doc.title, whole()) } }
+                BarItem(Icons.Rounded.TextSnippet, "TXT", enabled = ready) { textFile(whole()) }
                 BarItem(Icons.Rounded.Translate, "Language") { languages = true }
             }
         },

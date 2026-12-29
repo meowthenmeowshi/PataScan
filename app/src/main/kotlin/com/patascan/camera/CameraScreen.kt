@@ -93,9 +93,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.patascan.LocalGraph
 import com.patascan.core.imaging.Quad
 import com.patascan.core.imaging.QuadDetector
@@ -272,7 +274,9 @@ private fun Finder(route: CameraRoute, start: ScanMode, onClose: () -> Unit, onG
         }
     }
 
-    val nowFinds by rememberUpdatedState(findsPages)
+    // While the picture chooser or a question lies over the app, nothing may be taken behind it.
+    val inFront = owner.lifecycle.currentStateAsState().value == Lifecycle.State.RESUMED
+    val nowFinds by rememberUpdatedState(findsPages && inFront)
     val nowAuto by rememberUpdatedState(auto)
     val nowShoot by rememberUpdatedState(::shoot)
     LaunchedEffect(front) {
@@ -333,7 +337,7 @@ private fun Finder(route: CameraRoute, start: ScanMode, onClose: () -> Unit, onG
                         }
                         .pointerInput(Unit) { detectTransformGestures { _, _, z, _ -> if (z != 1f) zoom = eye.zoom(z) } },
                 ) {}
-                Guide(mode, taken, front)
+                Guide(mode, if (route.replace == null) taken else pages.indexOfFirst { it.id == route.replace }, front)
                 if (findsPages) Outline(seen)
                 focusAt?.let { FocusRing(it) { focusAt = null } }
                 if (mode == ScanMode.TIMESTAMP) StampPreview(settings.stampNote) { noting = true }
@@ -365,7 +369,7 @@ private fun Finder(route: CameraRoute, start: ScanMode, onClose: () -> Unit, onG
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 val last = pages.lastOrNull()
                 if (last != null && route.replace == null) Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Go on") { go.review() }.padding(4.dp),
+                    Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Go on") { go.review() }.padding(horizontal = 4.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
@@ -451,7 +455,7 @@ private fun Outline(seen: QuadTracker.View?) {
 
 /** What to aim for: a card, the fold of a book, or a head. */
 @Composable
-private fun BoxScope.Guide(mode: ScanMode, taken: Int, front: Boolean) {
+private fun BoxScope.Guide(mode: ScanMode, index: Int, front: Boolean) {
     val dash = PathEffect.dashPathEffect(floatArrayOf(26f, 18f))
     when (mode) {
         ScanMode.ID_CARD -> {
@@ -461,7 +465,7 @@ private fun BoxScope.Guide(mode: ScanMode, taken: Int, front: Boolean) {
                 val at = Offset((size.width - w) / 2, (size.height - h) / 2)
                 drawRoundRect(Color.White.copy(alpha = 0.85f), at, Size(w, h), androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()), Stroke(2.dp.toPx(), pathEffect = dash))
             }
-            Label(if (taken == 0) "Front side" else "Back side", Modifier.align(Alignment.Center), size = 19.sp, color = Color.White.copy(alpha = 0.9f), weight = FontWeight.Medium)
+            Label(if (index % 2 == 0) "Front side" else "Back side", Modifier.align(Alignment.Center), size = 19.sp, color = Color.White.copy(alpha = 0.9f), weight = FontWeight.Medium)
         }
         ScanMode.BOOK -> Canvas(Modifier.fillMaxSize()) {
             drawLine(Color.White.copy(alpha = 0.85f), Offset(size.width / 2, size.height * 0.08f), Offset(size.width / 2, size.height * 0.92f), 2.dp.toPx(), pathEffect = dash)
@@ -487,6 +491,11 @@ private fun BoxScope.Guide(mode: ScanMode, taken: Int, front: Boolean) {
 
 @Composable
 private fun BoxScope.Advice(trouble: String?, mode: ScanMode, taken: Int, finds: Boolean, auto: Boolean, seen: QuadTracker.View?, again: Boolean) {
+    val next = when {
+        mode != ScanMode.ID_CARD -> "Next page, or tick to finish"
+        taken % 2 == 1 -> "Now turn the card over"
+        else -> "Tick to finish, or go on with the next card"
+    }
     val text = when {
         trouble != null -> trouble
         mode == ScanMode.ID_PHOTO -> "Plain background, face inside the oval"
@@ -494,15 +503,15 @@ private fun BoxScope.Advice(trouble: String?, mode: ScanMode, taken: Int, finds:
         mode == ScanMode.BOOK && seen?.quad == null -> "Lay the book open, fold on the line"
         !finds -> null
         seen?.quad == null -> when {
-            mode == ScanMode.ID_CARD -> if (taken == 0) "Fit the front of the card in the frame" else "Turn the card over"
-            again -> "Take this page again"
-            taken > 0 -> "Next page, or tick to finish"
+            again -> if (mode == ScanMode.ID_CARD) "Take this side again" else "Take this page again"
+            taken > 0 -> next
+            mode == ScanMode.ID_CARD -> "Fit the front of the card in the frame"
             mode == ScanMode.WHITEBOARD -> "Point at the board"
             mode == ScanMode.SLIDES -> "Point at the slide"
             else -> "Point at a page"
         }
         auto && seen.progress > 0.12f -> "Hold still"
-        auto && taken > 0 && seen.progress == 0f -> "Next page, or tick to finish"
+        auto && taken > 0 && !again && seen.progress == 0f -> next
         else -> null
     } ?: return
     Box(Modifier.align(Alignment.TopCenter).padding(top = 14.dp, start = 20.dp, end = 20.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 7.dp)) {

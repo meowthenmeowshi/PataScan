@@ -6,12 +6,19 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.core.content.FileProvider
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** Pages and photos drawn on the spot, so the tests need no pictures of real documents. */
 object Samples {
+
+    /** Every test has folders of its own, but FileProvider remembers those of the first test that shared a file. */
+    fun forgetFolders() {
+        val seen = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
+        seen.clear()
+    }
 
     fun letter(title: String, lines: Int = 16, ink: Int = Color.rgb(35, 38, 45), w: Int = 1240, h: Int = 1754): Bitmap {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

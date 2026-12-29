@@ -3,6 +3,7 @@ package com.patascan.camera
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,8 +62,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.Result
 import com.patascan.LocalGraph
@@ -102,6 +105,26 @@ class CodeText(result: Result) {
         low.startsWith("begin:vcard") || low.startsWith("mecard:") -> "Contact"
         result.barcodeFormat == BarcodeFormat.QR_CODE -> "Text"
         else -> "Barcode ${result.barcodeFormat.name.replace('_', '-')}"
+    }
+}
+
+/** Lets a code be shown once. It has to go out of sight for a moment before it counts as new again. */
+internal class Once {
+    private var last: String? = null
+    private var misses = 0
+    private var at = 0L
+
+    /** @param text what was read in this picture, or null when there was no code in it */
+    fun isNew(text: String?, now: Long): Boolean {
+        if (text == null) {
+            if (++misses >= 3 && now - at > 1000) last = null
+            return false
+        }
+        misses = 0
+        at = now
+        if (text == last) return false
+        last = text
+        return true
     }
 }
 
@@ -147,12 +170,21 @@ private fun CodeFinderView(active: Boolean, onPicture: () -> Unit, onFound: (Res
     val trouble by eye.trouble.collectAsStateWithLifecycle()
     val hasFlash by eye.hasFlash.collectAsStateWithLifecycle()
     var light by remember { mutableStateOf(false) }
-    val on by rememberUpdatedState(active)
+    // Not behind the picture chooser either.
+    val on by rememberUpdatedState(active && owner.lifecycle.currentStateAsState().value == Lifecycle.State.RESUMED)
     val tell by rememberUpdatedState(onFound)
+    var again by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val finder = CodeFinder()
+        val once = Once()
         eye.open(owner, front = false, photos = false, frameSize = 1280) { image ->
-            if (on) finder.look(image)?.let { hit -> eye.view.post { tell(hit) } }
+            if (!on) return@open
+            val hit = finder.look(image)
+            val fresh = once.isNew(hit?.text, SystemClock.elapsedRealtime())
+            eye.view.post {
+                again = hit != null && !fresh
+                if (hit != null && fresh) tell(hit)
+            }
         }
     }
     DisposableEffect(Unit) { onDispose { eye.close() } }
@@ -184,7 +216,7 @@ private fun CodeFinderView(active: Boolean, onPicture: () -> Unit, onFound: (Res
                     if (active) drawLine(green.copy(alpha = 0.8f), Offset(x + arm / 2, y + side * at), Offset(x + side - arm / 2, y + side * at), 2.dp.toPx(), StrokeCap.Round)
                 }
                 Label(
-                    trouble ?: "Point at a QR code or barcode",
+                    trouble ?: if (again && active) "This code was just read. To read it again, point away and back." else "Point at a QR code or barcode",
                     Modifier.align(Alignment.TopCenter).padding(top = 16.dp, start = 20.dp, end = 20.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x99000000)).padding(horizontal = 14.dp, vertical = 7.dp),
                     size = 14.sp, color = Color.White, align = TextAlign.Center,
                 )

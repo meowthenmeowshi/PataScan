@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -159,7 +158,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Root(nav: NavHostController, graph: Graph) {
-    val bar = remember { SnackbarHostState() }
+    val bar = LocalGo.current.bar
     LaunchedEffect(Unit) {
         graph.jobs.messages.collectLatest { m ->
             val long = m.text.length > 60 || m.action != null
@@ -190,7 +189,7 @@ private fun Screens(nav: NavHostController) {
         composable<CameraRoute> { CameraScreen(it.toRoute()) }
         composable<ReviewRoute> { ReviewScreen() }
         composable<DocRoute> { e -> e.toRoute<DocRoute>().let { DocScreen(it.id, it.choosing) } }
-        composable<PageRoute> { e -> e.toRoute<PageRoute>().let { PageScreen(it.doc, it.index) } }
+        composable<PageRoute> { e -> e.toRoute<PageRoute>().let { PageScreen(it.doc, it.index, it.tool?.let(Tool::valueOf)) } }
         composable<EditRoute> { e -> e.toRoute<EditRoute>().let { EditScreen(it.page, it.tab) } }
         composable<TextRoute> { e -> e.toRoute<TextRoute>().let { TextScreen(it.doc, it.page) } }
         composable<SignRoute> { SignScreen(it.toRoute<SignRoute>().page) }

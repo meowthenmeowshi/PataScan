@@ -6,9 +6,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -91,6 +94,7 @@ import com.patascan.LocalGraph
 import com.patascan.data.Page
 import com.patascan.engine.Images
 import java.io.File
+import kotlin.math.floor
 
 // Small building blocks shared by all screens.
 
@@ -166,6 +170,14 @@ fun BottomBar(modifier: Modifier = Modifier, content: @Composable RowScope.() ->
             horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically, content = content,
         )
     }
+}
+
+/** Tools that together may be wider than the phone. The last one in sight is then cut in half, which shows that there are more. */
+@Composable
+fun LongBar(tools: @Composable (Modifier) -> Unit) = BoxWithConstraints {
+    val inSight = floor(maxWidth / 62.dp - 0.5f) + 0.5f
+    val each = Modifier.widthIn(min = maxWidth / inSight)
+    Row(Modifier.horizontalScroll(rememberScrollState())) { tools(each) }
 }
 
 /** An icon with a word below it. */
@@ -320,12 +332,15 @@ fun Sheet(onClose: () -> Unit, title: String? = null, detail: String? = null, co
         onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Pata.colors.sheet,
         contentColor = Pata.colors.text, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (title != null) Label(title, Modifier.padding(horizontal = 20.dp), size = 18.sp, weight = FontWeight.Medium, lines = 2)
             if (detail != null) Label(detail, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), size = 13.5.sp, color = Pata.colors.soft)
             if (title != null) Spacer(Modifier.height(8.dp))
             content()
         }
+        // A message at the bottom of the screen would be hidden behind this sheet.
+        SnackbarHost(LocalGo.current.bar)
+        Spacer(Modifier.navigationBarsPadding().height(12.dp))
     }
 }
 
@@ -440,8 +455,11 @@ fun Picture(file: File, rev: Int, maxSide: Int, modifier: Modifier = Modifier, s
 @Composable
 fun Thumb(page: Page, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
     val library = LocalGraph.current.library
-    Box(modifier.background(if (Pata.colors.dark) Color(0xFF3A3A3C) else Color(0xFFE9EBED))) {
-        if (page.ready) Picture(library.thumb(page.id), page.rev, 640, Modifier.fillMaxSize(), scale, Alignment.TopCenter)
+    val whole = scale == ContentScale.Fit
+    // A page that is shown whole seldom fills the frame, and grey strips beside it would look like a part of it.
+    val ground = if (whole && page.ready) Color.Transparent else if (Pata.colors.dark) Color(0xFF3A3A3C) else Color(0xFFE9EBED)
+    Box(modifier.background(ground)) {
+        if (page.ready) Picture(library.thumb(page.id), page.rev, 640, Modifier.fillMaxSize(), scale, if (whole) Alignment.Center else Alignment.TopCenter)
         else Spinner(Modifier.align(Alignment.Center))
     }
 }

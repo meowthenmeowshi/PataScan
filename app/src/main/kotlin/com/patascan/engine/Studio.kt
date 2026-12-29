@@ -43,6 +43,7 @@ class Studio(
     private val library: Library,
     private val prefs: Prefs,
     private val jobs: Jobs,
+    private val phone: PhoneFiles,
     private val scope: CoroutineScope,
 ) {
     private class Incoming(val pageId: String, val mode: ScanMode, val fromGallery: Boolean)
@@ -294,12 +295,7 @@ class Studio(
     suspend fun fetch(uri: Uri): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "incoming").apply { mkdirs() }
         val file = File(dir, Library.newId())
-        try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw UserError("This file could not be opened.")
-            input.use { from -> file.outputStream().use { from.copyTo(it) } }
-        } catch (e: SecurityException) {
-            throw UserError("The other app did not allow PataScan to read this file.", e)
-        }
+        phone.read(uri).use { from -> file.outputStream().use { from.copyTo(it) } }
         file
     }
 
