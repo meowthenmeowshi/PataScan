@@ -99,6 +99,8 @@ class Eye(private val context: Context) {
         val still = if (!photos) null else ImageCapture.Builder().setResolutionSelector(shape().build())
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95).build()
         try {
+            // After switching cameras, the one before may still report that it closed.
+            camera?.cameraInfo?.cameraState?.removeObservers(owner)
             p.unbindAll()
             val c = p.bindToLifecycle(owner, lens, *listOfNotNull(preview, frames, still).toTypedArray())
             camera = c

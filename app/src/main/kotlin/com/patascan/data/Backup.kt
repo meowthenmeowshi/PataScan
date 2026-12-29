@@ -16,7 +16,7 @@ import java.util.zip.ZipOutputStream
 class Backup(private val library: Library) {
 
     suspend fun write(out: OutputStream, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val shelf = library.ready().copy(draft = null)
+        val shelf = library.ready().let { it.copy(docs = it.live, draft = null) }
         val pages = shelf.docs.flatMap { it.pages }
         ZipOutputStream(out.buffered()).use { zip ->
             // The pictures are JPEGs already; pressing them again only costs time.

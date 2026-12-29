@@ -67,8 +67,8 @@ fun Overlays() {
     go.ask?.let { AskSheet(it) { go.ask = null } }
     go.locked?.let { l ->
         AskText(
-            "This PDF is locked", detail = if (l.wrong) "That password did not fit. Try again." else "Type its password to open it.", hint = "Password", yes = "Open", secret = true,
-            onClose = { go.locked = null },
+            "This PDF is locked", detail = if (l.wrong) "That password did not fit. Try again." else "Type the password of ${l.picked.name} to open it.", hint = "Password", yes = "Open", secret = true,
+            onClose = { go.locked = null }, onCancel = { go.leaveLocked(l) },
         ) { go.unlock(l, it) }
     }
     go.unfinished?.let { route ->

@@ -52,6 +52,8 @@ class Studio(
     private val limit: Int get() = Images.pageLimit(context, prefs.now.fine)
 
     init {
+        // Files that were on their way in when the app was closed.
+        File(context.cacheDir, "incoming").deleteRecursively()
         scope.launch(Dispatchers.Default) {
             // Finish photos that were still waiting when the app was closed.
             library.ready().draft?.let { d ->

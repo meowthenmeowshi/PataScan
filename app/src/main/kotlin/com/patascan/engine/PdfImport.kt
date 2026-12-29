@@ -1,11 +1,17 @@
 package com.patascan.engine
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.PdfRendererPreV
+import android.graphics.pdf.RenderParams
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.ext.SdkExtensions
+import androidx.annotation.RequiresExtension
 import androidx.core.graphics.createBitmap
 import com.patascan.data.Library
 import com.patascan.data.Page
@@ -30,17 +36,10 @@ class PdfImport(private val context: Context, private val library: Library, priv
         val made = ArrayList<Page>()
         try {
             open(file, password).use { pdf ->
-                val n = pdf.pageCount
-                for (i in 0 until n) {
+                for (i in 0 until pdf.count) {
                     ensureActive()
-                    step(i.toFloat() / n, "Page ${i + 1} of $n")
-                    val picture = pdf.openPage(i).use { p ->
-                        val k = min(300f / 72f, limit.toFloat() / max(p.width, p.height))
-                        createBitmap(max(1, (p.width * k).roundToInt()), max(1, (p.height * k).roundToInt())).also { b ->
-                            b.eraseColor(Color.WHITE)
-                            p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                        }
-                    }
+                    step(i.toFloat() / pdf.count, "Page ${i + 1} of ${pdf.count}")
+                    val picture = pdf.picture(i, limit)
                     made += studio.pageFrom(picture, quality = 85)
                     picture.recycle()
                 }
@@ -52,13 +51,14 @@ class PdfImport(private val context: Context, private val library: Library, priv
         }
     }
 
-    private fun open(file: File, password: String?): PdfRenderer {
+    private fun open(file: File, password: String?): OpenPdf {
         val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         try {
-            if (password != null && canUnlock) {
-                return PdfRenderer(fd, LoadParams.Builder().setPassword(password).build())
+            return when {
+                password == null || !canUnlock -> SystemPdf(PdfRenderer(fd))
+                Build.VERSION.SDK_INT >= 35 -> SystemPdf(PdfRenderer(fd, LoadParams.Builder().setPassword(password).build()))
+                else -> updatedPdf(fd, password)
             }
-            return PdfRenderer(fd)
         } catch (e: SecurityException) {
             fd.close()
             throw LockedPdf(wrong = password != null)
@@ -68,8 +68,43 @@ class PdfImport(private val context: Context, private val library: Library, priv
         }
     }
 
+    /** Android has two readers for PDF files that do the same but share no type. */
+    private abstract class OpenPdf : AutoCloseable {
+        abstract val count: Int
+        abstract fun picture(page: Int, limit: Int): Bitmap
+
+        /** White paper of 300 dots per inch, or smaller where the page would grow past [limit]. */
+        protected fun paper(w: Int, h: Int, limit: Int): Bitmap {
+            val k = min(300f / 72f, limit.toFloat() / max(w, h))
+            return createBitmap(max(1, (w * k).roundToInt()), max(1, (h * k).roundToInt())).also { it.eraseColor(Color.WHITE) }
+        }
+    }
+
+    private class SystemPdf(private val pdf: PdfRenderer) : OpenPdf() {
+        override val count = pdf.pageCount
+        override fun picture(page: Int, limit: Int) = pdf.openPage(page).use { p ->
+            paper(p.width, p.height, limit).also { p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT) }
+        }
+        override fun close() = pdf.close()
+    }
+
+    @RequiresExtension(extension = Build.VERSION_CODES.S, version = 13)
+    private class UpdatedPdf(private val pdf: PdfRendererPreV) : OpenPdf() {
+        override val count = pdf.pageCount
+        override fun picture(page: Int, limit: Int) = pdf.openPage(page).use { p ->
+            paper(p.width, p.height, limit).also { p.render(it, null, null, RenderParams.Builder(RenderParams.RENDER_MODE_FOR_PRINT).build()) }
+        }
+        override fun close() = pdf.close()
+    }
+
     companion object {
-        /** Android itself can open locked PDFs only since version 15. */
-        val canUnlock: Boolean get() = Build.VERSION.SDK_INT >= 35
+        /** Android can open locked PDFs since version 15, and from version 12 on once its system updates are recent enough. */
+        val canUnlock: Boolean get() = Build.VERSION.SDK_INT >= 35 || canUnlockByUpdate
+
+        private val canUnlockByUpdate get() = Build.VERSION.SDK_INT >= 31 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 13
+
+        @SuppressLint("NewApi") // Only reached when canUnlockByUpdate holds.
+        private fun updatedPdf(fd: ParcelFileDescriptor, password: String): OpenPdf =
+            UpdatedPdf(PdfRendererPreV(fd, LoadParams.Builder().setPassword(password).build()))
     }
 }

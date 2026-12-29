@@ -64,7 +64,8 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
     /** Counts the screens that are dark in either theme, such as the camera. */
     var darkScreens by mutableIntStateOf(0)
 
-    class Locked(val picked: PhoneFiles.Picked, val file: File, val wrong: Boolean, val then: suspend (Doc) -> Unit)
+    /** A PDF that waits for its password. [then] gets the document, or null when it is left locked. */
+    class Locked(val picked: PhoneFiles.Picked, val file: File, val folder: String?, val wrong: Boolean, val then: suspend (Doc?) -> Unit)
 
     fun show(route: Any) = nav.navigate(route) { launchSingleTop = true }
 
@@ -203,6 +204,7 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
 
     private fun openPdfs(pdfs: List<PhoneFiles.Picked>, folder: String?, then: (suspend (Doc) -> Unit)?) = graph.jobs.start("Opening the PDF") {
         val made = ArrayList<Doc>()
+        val shut = ArrayList<Pair<PhoneFiles.Picked, File>>()
         for (p in pdfs) {
             val file = graph.studio.fetch(p.uri)
             try {
@@ -210,26 +212,42 @@ class Go(val nav: NavController, val graph: Graph, val activity: Activity, val s
                 made += graph.library.createDoc(p.title, pages, folder, pdf = true)
                 file.delete()
             } catch (e: LockedPdf) {
-                if (!PdfImport.canUnlock) {
+                if (PdfImport.canUnlock) shut += Pair(p, file) else {
                     file.delete()
-                    throw UserError("${p.name} is locked with a password, and this version of Android cannot unlock it. Save a copy without the password, then import that.")
+                    say("${p.name} is locked with a password, and this version of Android cannot unlock it. Save a copy without the password, then import that.")
                 }
-                locked = Locked(p, file, wrong = false) { then?.invoke(it) ?: open(it.id) }
-                return@start
             }
         }
-        if (then != null) then(made.last()) else if (made.size == 1) open(made[0].id) else say("${made.size} documents added")
+        welcome(made, shut, folder, then)
+    }
+
+    /** Asks for the missing passwords one after the other, then shows what came in. */
+    private suspend fun welcome(made: List<Doc>, shut: List<Pair<PhoneFiles.Picked, File>>, folder: String?, then: (suspend (Doc) -> Unit)?) {
+        val next = shut.firstOrNull()
+        when {
+            next != null -> locked = Locked(next.first, next.second, folder, wrong = false) { welcome(made + listOfNotNull(it), shut.drop(1), folder, then) }
+            made.isEmpty() -> Unit
+            then != null -> then(made.last())
+            made.size == 1 -> open(made[0].id)
+            else -> say("${made.size} documents added")
+        }
     }
 
     fun unlock(l: Locked, password: String) = graph.jobs.start("Opening the PDF") {
-        try {
-            val pages = graph.pdf.pages(l.file, password) { f, note -> at(f, note) }
-            val doc = graph.library.createDoc(l.picked.title, pages, null, pdf = true)
-            l.file.delete()
-            l.then(doc)
+        val doc = try {
+            graph.library.createDoc(l.picked.title, graph.pdf.pages(l.file, password) { f, note -> at(f, note) }, l.folder, pdf = true)
         } catch (e: LockedPdf) {
-            locked = Locked(l.picked, l.file, wrong = true, l.then)
+            locked = Locked(l.picked, l.file, l.folder, wrong = true, l.then)
+            return@start
         }
+        l.file.delete()
+        l.then(doc)
+    }
+
+    fun leaveLocked(l: Locked) {
+        locked = null
+        l.file.delete()
+        quietly { l.then(null) }
     }
 
     // ---- documents -------------------------------------------------------------------------

@@ -357,6 +357,7 @@ fun AskText(
     allowEmpty: Boolean = false,
     extra: @Composable () -> Unit = {},
     onClose: () -> Unit,
+    onCancel: () -> Unit = onClose,
     onDone: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
@@ -369,7 +370,7 @@ fun AskText(
         onDone(if (secret) value.text else value.text.trim())
     }
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Pata.colors.sheet, titleContentColor = Pata.colors.text, textContentColor = Pata.colors.soft,
+        onDismissRequest = onCancel, containerColor = Pata.colors.sheet, titleContentColor = Pata.colors.text, textContentColor = Pata.colors.soft,
         title = { Text(title, fontSize = 19.sp) },
         text = {
             Column {
@@ -397,7 +398,7 @@ fun AskText(
             }
         },
         confirmButton = { TextButton(::done, enabled = ok, colors = ButtonDefaults.textButtonColors(contentColor = Pata.colors.accentText)) { Text(yes, fontSize = 15.sp) } },
-        dismissButton = { TextButton(onClose, colors = ButtonDefaults.textButtonColors(contentColor = Pata.colors.soft)) { Text("Cancel", fontSize = 15.sp) } },
+        dismissButton = { TextButton(onCancel, colors = ButtonDefaults.textButtonColors(contentColor = Pata.colors.soft)) { Text("Cancel", fontSize = 15.sp) } },
     )
     LaunchedEffect(Unit) { requester.requestFocus() }
 }
