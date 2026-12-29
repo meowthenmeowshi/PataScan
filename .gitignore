@@ -7,7 +7,7 @@ local.properties
 .DS_Store
 captures/
 
-# Never commit these: the signing key and the developer's personal details.
+# Never commit these: the signing key and its passwords.
 /private/
 *.jks
 *.keystore

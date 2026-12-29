@@ -119,6 +119,11 @@ class ScreensTest {
         for ((row, name) in listOf("Credits" to "credits", "Scan" to "scan_settings", "Help" to "help", "About" to "about", "Manage Documents" to "manage")) {
             press(row)
             shot(name)
+            if (name == "credits") {
+                see("This app has been developed by:")
+                see("Engr. Md. Mohaimenul Islam")
+                see("Contact: mohaimenulislam@kgdcl.gov.bd")
+            }
             if (name == "manage") {
                 press("Recently deleted")
                 shot("trash")

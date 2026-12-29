@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-/** Files that never go into git: the signing key and the developer's details for the credits page. */
+/** The signing key and its passwords. This folder never goes into git. */
 val privateDir = rootProject.layout.projectDirectory.dir("private")
 
 val signing = Properties().apply {
@@ -74,53 +74,6 @@ android {
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
-}
-
-/** Turns private/credits.properties and private/credit_photo.jpg into resources, or neutral stand-ins. */
-abstract class CreditsTask : DefaultTask() {
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val details: ConfigurableFileCollection
-
-    @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val placeholder: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val output: DirectoryProperty
-
-    @TaskAction
-    fun run() {
-        val out = output.get().asFile.apply { deleteRecursively() }
-        val files = details.files.filter { it.exists() }.associateBy { it.name }
-        val text = Properties()
-        files["credits.properties"]?.reader(Charsets.UTF_8)?.use { text.load(it) }
-        fun value(key: String, fallback: String) =
-            (text.getProperty(key) ?: fallback).replace("&", "&amp;").replace("<", "&lt;").replace("'", "\\'")
-        out.resolve("values").mkdirs()
-        out.resolve("values/credits.xml").writeText(
-            """
-            <resources>
-                <string name="credits_heading">${value("heading", "This app has been developed by:")}</string>
-                <string name="credits_name">${value("name", "The PataScan developer")}</string>
-                <string name="credits_contact">${value("contact", "")}</string>
-            </resources>
-            """.trimIndent(),
-        )
-        val photo = files["credit_photo.jpg"]
-        if (photo != null) {
-            photo.copyTo(out.resolve("drawable-nodpi/credit_photo.jpg"))
-        } else {
-            placeholder.get().asFile.copyTo(out.resolve("drawable/credit_photo.xml"))
-        }
-    }
-}
-
-val credits = tasks.register<CreditsTask>("creditsResources") {
-    details.from(privateDir.file("credits.properties"), privateDir.file("credit_photo.jpg"))
-    placeholder.set(layout.projectDirectory.file("credits/placeholder_photo.xml"))
-}
-
-androidComponents {
-    onVariants { variant -> variant.sources.res?.addGeneratedSourceDirectory(credits, CreditsTask::output) }
 }
 
 dependencies {

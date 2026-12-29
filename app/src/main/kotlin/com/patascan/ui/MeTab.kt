@@ -168,18 +168,16 @@ fun CreditsScreen() {
                 )
                 Label(stringResource(R.string.credits_heading), Modifier.padding(top = 26.dp), size = 15.sp, color = c.soft, align = TextAlign.Center)
                 Label(stringResource(R.string.credits_name), Modifier.padding(top = 6.dp), size = 22.sp, weight = FontWeight.SemiBold, align = TextAlign.Center)
-                if (contact.isNotBlank()) {
-                    Label("Contact: $contact", Modifier.padding(top = 12.dp), size = 15.sp, color = c.accentText, align = TextAlign.Center)
-                    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SoftButton("Send email", icon = Icons.Rounded.MailOutline) {
-                            runCatching { go.activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact"))) }
-                                .onFailure { go.say("There is no email app on this phone") }
-                        }
-                        SoftButton("Copy address") {
-                            scope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Email", contact)))
-                                go.say("Address copied")
-                            }
+                Label("Contact: $contact", Modifier.padding(top = 12.dp), size = 15.sp, color = c.accentText, align = TextAlign.Center)
+                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SoftButton("Send email", icon = Icons.Rounded.MailOutline) {
+                        runCatching { go.activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact"))) }
+                            .onFailure { go.say("There is no email app on this phone") }
+                    }
+                    SoftButton("Copy address") {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Email", contact)))
+                            go.say("Address copied")
                         }
                     }
                 }

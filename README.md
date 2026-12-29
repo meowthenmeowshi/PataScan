@@ -27,18 +27,21 @@ internet permission and takes no part in cloud backups.*
 
 অ্যান্ড্রয়েড ৭.০ (API 24) থেকে পরের সব সংস্করণে চলে।
 
-### `private/` ফোল্ডার
+### Credits পাতা
 
-ডেভেলপারের পরিচয় আর সই করার চাবি এই রিপোজিটরিতে নেই। এগুলো `private/` ফোল্ডারে থাকে, যা git-এ যায় না:
+ডেভেলপারের নাম ও ইমেইল `app/src/main/res/values/credits.xml` ফাইলে, ছবি
+`app/src/main/res/drawable-nodpi/credit_photo.jpg` ফাইলে।
+
+### সই করার চাবি
+
+অ্যাপ সই করার চাবি এই রিপোজিটরিতে নেই। সেটা `private/` ফোল্ডারে থাকে, যা git-এ যায় না:
 
 | ফাইল | কাজ |
 | --- | --- |
-| `credits.properties` | Credits পাতার লেখা: `heading`, `name`, `contact` |
-| `credit_photo.jpg` | Credits পাতার ছবি |
 | `signing.properties` | `storeFile`, `storePassword`, `keyAlias`, `keyPassword` |
 | keystore ফাইল | `storeFile`-এ যে নাম দেওয়া আছে |
 
-ফোল্ডারটা না থাকলেও অ্যাপ তৈরি হয়। তখন Credits পাতায় সাধারণ একটা নাম ও ছবি বসে, আর debug চাবি দিয়ে সই হয়।
+ফোল্ডারটা না থাকলেও অ্যাপ তৈরি হয়, তখন debug চাবি দিয়ে সই হয়।
 আগে বসানো অ্যাপের ওপর নতুন সংস্করণ বসাতে হলে একই keystore লাগবে।
 
 ## কোড কোথায় কী
