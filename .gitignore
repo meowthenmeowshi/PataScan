@@ -1,0 +1,15 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+
+# Never commit these: the signing key and its passwords.
+/private/
+*.jks
+*.keystore
+keystore.properties
+__pycache__/

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Credits page. The photo is drawable-nodpi/credit_photo.jpg. -->
+<resources>
+    <string name="credits_heading">This app has been developed by:</string>
+    <string name="credits_name">Engr. Md. Mohaimenul Islam</string>
+    <string name="credits_contact">mohaimenulislam@kgdcl.gov.bd</string>
+</resources>
